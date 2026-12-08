@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fair Line</title>
+<meta name="description" content="Ranks the best sports bets across sportsbooks by expected value, with live odds, player props, alerts and closing line tracking.">
+<meta name="theme-color" content="#00804b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fair Line">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f8f7,#06110b);--card:light-dark(#fff,#0c1b13);--ink:light-dark(#0b0b10,#e6f3ec);--mute:light-dark(#57625c,#97ada1);--line:light-dark(#e3e9e5,#1c3127);--mist:light-dark(#e8f8ef,#10271b);--g:light-dark(#00a862,#2fd38b);--gd:light-dark(#00774a,#5fe3a6);--band:light-dark(#00804b,#1fbf78);--onband:light-dark(#fff,#03100a);--red:light-dark(#c62f2f,#ff7f7f);--amber:light-dark(#9a6400,#f2c36b);--top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{max-width:980px;margin:0 auto;padding:0 max(16px,4vw,env(safe-area-inset-left,0px))}
+.mute{color:var(--mute)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--gd)}
+:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding-top:var(--top)}
+.bar{display:flex;align-items:center;justify-content:space-between;height:56px;gap:12px}
+.brand{display:flex;align-items:center;gap:8px;font:700 20px "Space Grotesk",sans-serif;letter-spacing:-.02em}
+.chip{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--mist);color:var(--gd);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;text-decoration:none}
+.chip.warn{background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber)}
+.seg{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.seg button{flex:none;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.filters{display:flex;flex-direction:column;gap:8px;padding:14px 0 2px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.empty{padding:24px 0;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--ink);background:var(--ink);color:var(--card);font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.g{background:var(--band);border-color:var(--band);color:var(--onband)}
+.btn.w{background:var(--onband);border-color:var(--onband);color:var(--band)}
+.btn.q{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.pos{color:var(--gd)}.neg{color:var(--red)}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap;vertical-align:2px}
+.badge.stale{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
+.badge.live{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.badge.prop{background:var(--mist);color:var(--gd)}
+input,select,textarea{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);width:100%}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.card{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:16px;margin:14px 0}
+.card h2{font-size:19px;margin-bottom:8px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.flds{display:grid;gap:12px;align-content:start}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="var(--band)"/><path d="M5 18l5-5 4 3 7-8" stroke="var(--onband)" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Fair Line</div>
+  <a id="src" class="chip" href="#setup">Loading…</a>
+</div></header>
+
+<section id="login" class="wrap" hidden>
+  <div class="card flds" style="max-width:420px;margin:40px auto">
+    <h2>Sign in</h2>
+    <form id="loginForm" class="flds">
+      <label class="f">Email<input id="lEmail" type="email" autocomplete="username" required></label>
+      <label class="f">Password<input id="lPass" type="password" autocomplete="current-password" required></label>
+      <button class="btn g" type="submit">Sign in</button>
+      <p class="note" id="lMsg" role="status" style="margin:0"></p>
+    </form>
+  </div>
+</section>
+
+<style>
+.hero{background:var(--band);color:var(--onband);padding:18px 0 22px}
+.hero .lab{font-size:14px;font-weight:600}
+.tp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center;margin-top:10px}
+.tp .grd{grid-row:span 2;width:72px;height:72px;border-radius:18px;background:var(--onband);color:var(--band);display:grid;place-items:center;font:700 44px "Space Grotesk",sans-serif}
+.tp h1{font-size:clamp(28px,6vw,44px);font-weight:700;text-wrap:balance}
+.tp p{margin:0;font-size:15px}
+.hero .badge{background:var(--onband);color:var(--band)}
+.tnums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.tnums b{display:block;font:700 clamp(22px,4.5vw,30px) "Space Grotesk",sans-serif;white-space:nowrap}
+.tnums span{font-size:13px}
+.tacts{display:flex;gap:8px;flex-wrap:wrap}
+.tacts .btn.q{color:var(--onband);border-color:color-mix(in srgb,var(--onband) 45%,transparent)}
+.why{font-size:14px;margin:12px 0 0;max-width:70ch}
+@media(max-width:520px){.tnums{grid-template-columns:repeat(2,minmax(0,1fr))}.tp .grd{width:56px;height:56px;font-size:34px;border-radius:14px}}
+.pk{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:10px 0;overflow:hidden}
+.pk.A{border-color:var(--g);box-shadow:inset 4px 0 0 var(--g)}
+.pkm{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:14px}
+.pk .grd{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font:700 22px "Space Grotesk",sans-serif;background:var(--mist);color:var(--gd)}
+.pk.A .grd{background:var(--band);color:var(--onband)}
+.pk.C .grd{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.pk h3{font-size:18px;font-weight:700}
+.pk h3 .num{color:var(--gd);margin-left:6px}
+.pk p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+.sts{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px}
+.sts b{font-family:"Space Grotesk",sans-serif;font-size:16px}
+.pa{display:flex;flex-direction:column;gap:6px}
+@media(max-width:600px){.pkm{grid-template-columns:auto minmax(0,1fr)}.pa{grid-column:1/-1;flex-direction:row}.pa .btn{flex:1}}
+details.mv{border-top:1px solid var(--line)}
+details.mv summary{cursor:pointer;padding:10px 14px;font-size:13px;color:var(--mute);min-height:44px;display:flex;align-items:center}
+.mvb{padding:0 14px 14px}
+.spark{position:relative;height:150px}
+.spark svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.arb{border:2px solid var(--g);border-radius:16px;padding:16px;margin:12px 0;background:var(--card)}
+.arb h3{font-size:18px}
+.arb ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.arb li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.sec{font-size:15px;font-weight:600;color:var(--mute);margin:18px 0 0}
+</style>
+<main id="app" hidden>
+<section class="view" id="v-picks">
+  <div class="hero"><div class="wrap" id="top"></div></div>
+  <div class="wrap">
+    <div class="filters"><div class="seg" id="pSport"></div><div class="seg" id="pType"></div></div>
+    <div id="arbs"></div>
+    <h2 class="sec" id="pHead"></h2>
+    <div id="plist"></div>
+    <p class="note" id="pNote"></p>
+  </div>
+</section>
+
+<style>
+.game{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:12px 0;overflow:hidden}
+.gh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 14px 4px}
+.gh h3{font-size:17px;font-weight:700}
+.gh p{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.out{display:grid;grid-template-columns:minmax(0,1fr) auto 4.6em;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.out.first{border-top:0}
+.o1 b{display:block;font-weight:600}
+.o1 span{font-size:13px;color:var(--mute)}
+.pbar{display:block;height:5px;border-radius:3px;background:var(--line);margin-top:5px;max-width:180px}
+.pbar i{display:block;height:100%;border-radius:3px;background:var(--ink);opacity:.55}
+.price{display:grid;justify-items:end;min-width:76px;min-height:48px;padding:5px 10px;border-radius:12px;border:1px solid var(--line);text-decoration:none;color:var(--ink);align-content:center}
+.price b{font:700 18px "Space Grotesk",sans-serif;line-height:1.1}
+.price small{font-size:12px;color:var(--mute);line-height:1.2}
+.price.win{background:var(--band);border-color:var(--band);color:var(--onband)}
+.price.win small{color:var(--onband)}
+.evc{text-align:right;font:600 15px "Space Grotesk",sans-serif;white-space:nowrap}
+details.all{border-top:1px solid var(--line)}
+details.all summary{cursor:pointer;padding:11px 14px;font-size:13px;color:var(--mute);min-height:44px;display:flex;align-items:center;gap:6px}
+.tb{border-collapse:collapse;width:100%;font-size:14px}
+.tb th,.tb td{padding:8px 10px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.tb thead th{font-size:13px;font-weight:500;color:var(--mute)}
+.tb th:first-child{text-align:left;position:sticky;left:0;background:var(--card);font-weight:600}
+.tb td.hi{background:var(--mist);color:var(--gd);font-weight:700}
+.tb .off{opacity:.45}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.prow:first-child{border-top:0}
+.prow .o1 span{display:block}
+.prow .price{min-width:84px}
+.prow .price small{white-space:nowrap}
+@media(max-width:420px){.prow{grid-template-columns:minmax(0,1fr) auto}.prow .o1{grid-column:1/-1}}
+</style>
+<section class="view" id="v-board" hidden>
+  <div class="wrap">
+    <div class="filters"><div class="seg" id="bSport"></div><div class="seg" id="bMkt"></div></div>
+    <p class="note" id="bNote"></p>
+    <div id="games"></div>
+  </div>
+</section>
+
+<section class="view" id="v-props" hidden>
+  <div class="wrap">
+    <div class="filters">
+      <label class="f">Game<select id="prGame"></select></label>
+      <div class="seg" id="prMkt"></div>
+    </div>
+    <p class="note" id="prNote"></p>
+    <div class="game" id="prList"></div>
+  </div>
+</section>
+
+<style>
+.hero2{background:var(--band);color:var(--onband);padding:18px 0 20px}
+.hero2 h1{font-size:clamp(26px,5vw,36px)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px;margin-top:12px}
+.kpis b{display:block;font:700 clamp(22px,4vw,30px) "Space Grotesk",sans-serif;white-space:nowrap}
+.kpis span{font-size:13px}
+.fig{position:relative;height:290px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:8px}
+.sw{display:inline-block;width:18px;height:10px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.insight{margin:12px 0 0;max-width:70ch}
+.bet{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.bet small{display:block;color:var(--mute);font-size:13px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.acts button{min-height:44px;min-width:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500}
+.st{font-weight:700;font-size:14px;white-space:nowrap}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px;align-items:end}
+</style>
+<section class="view" id="v-tracker" hidden>
+  <div class="hero2"><div class="wrap"><h1 id="tHead">Your results</h1><div class="kpis" id="kpis"></div></div></div>
+  <div class="wrap">
+    <div class="card">
+      <h2>Actual vs expected profit</h2>
+      <div class="fig"><svg id="chart" role="img" aria-label="Cumulative actual profit against expected profit with a luck band"></svg></div>
+      <div class="legend"><span><i class="sw" style="background:var(--g);height:3px"></i>Actual</span><span><i class="sw" style="background:var(--ink);height:2px"></i>Expected</span><span><i class="sw" style="background:color-mix(in srgb,var(--g) 22%,transparent)"></i>Normal luck ±1σ</span><span><i class="sw" style="background:var(--mist)"></i>±2σ</span><span>x: bets settled</span></div>
+      <p class="insight" id="insight"></p>
+      <p class="insight" id="clvInsight"></p>
+      <p class="note" id="trNote"></p>
+    </div>
+    <div class="card"><h2>Your bets</h2><div id="blist"></div></div>
+    <div class="card">
+      <h2>Add a bet by hand</h2>
+      <form class="form" id="addForm">
+        <label class="f">Pick<input id="aPick" placeholder="Suns +1.5" required></label>
+        <label class="f">Sportsbook<select id="aBook"></select></label>
+        <label class="f">Your odds<input id="aOdds" inputmode="numeric" placeholder="+110" required></label>
+        <label class="f">Fair odds (optional)<input id="aFair" inputmode="numeric" placeholder="-102"></label>
+        <label class="f">Stake ($)<input id="aStake" inputmode="decimal" placeholder="25" required></label>
+        <label class="f">Type<select id="aKind"><option value="normal">Cash bet</option><option value="free_bet">Free bet</option><option value="boost">Odds boost</option></select></label>
+        <button class="btn g" type="submit">Add bet</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.two .card{margin:0}
+.big{font:700 clamp(48px,11vw,72px) "Space Grotesk",sans-serif;letter-spacing:-.03em;line-height:1}
+.rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.rows b{display:block;font:700 22px "Space Grotesk",sans-serif;white-space:nowrap}
+.rows span{font-size:13px;color:var(--mute)}
+.meter{margin:10px 0}
+.meter div{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.meter i{display:block;height:12px;border-radius:6px;background:var(--line);margin-top:4px}
+.meter i b{display:block;height:100%;border-radius:6px;background:var(--ink)}
+.meter.f i b{background:var(--g)}
+.fb{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:6px}
+.fb:first-child{border-top:0}
+.fb .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center}
+.toolnav{display:flex;gap:6px;padding:14px 0 0;overflow-x:auto}
+</style>
+<section class="view" id="v-tools" hidden>
+  <div class="hero2"><div class="wrap"><h1>Tools</h1><p style="margin:6px 0 0">Size any bet, convert free bets into cash, and check whether a boost is worth taking.</p></div></div>
+  <div class="wrap">
+    <div class="card">
+      <h2>Free bet converter</h2>
+      <p class="note" style="margin:0 0 10px">A free bet only pays winnings, so bet it on a longer price and hedge the other side with cash at another book. These lock in the most cash right now.</p>
+      <div class="pair"><label class="f">Free bet at<select id="fbBook"></select></label><label class="f">Free bet amount ($)<input id="fbAmt" inputmode="decimal" value="50"></label></div>
+      <div id="fbList" style="margin-top:8px"></div>
+    </div>
+    <div class="two">
+      <div class="card flds">
+        <h2>Bet sizer</h2>
+        <label class="f">Your price<input id="zP" inputmode="numeric" value="+110"></label>
+        <div class="pair"><label class="f">Sharp line, this side<input id="zA" inputmode="numeric" value="-105"></label><label class="f">Sharp line, other side<input id="zB" inputmode="numeric" value="-115"></label></div>
+        <div id="zRes"></div>
+      </div>
+      <div class="card flds">
+        <h2>Profit boost</h2>
+        <div class="pair"><label class="f">Normal odds<input id="bO" inputmode="numeric" value="+150"></label><label class="f">Boost (%)<input id="bPct" inputmode="decimal" value="30"></label></div>
+        <div class="pair"><label class="f">Sharp line, this side<input id="bA" inputmode="numeric" value="+135"></label><label class="f">Sharp line, other side<input id="bB" inputmode="numeric" value="-155"></label></div>
+        <label class="f">Max bet on the boost ($)<input id="bMax" inputmode="decimal" value="25"></label>
+        <div id="bRes"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.books{display:grid;gap:6px;margin-top:10px}
+.bk{display:grid;grid-template-columns:minmax(0,1fr) 7.5em 6.5em;gap:8px;align-items:center}
+.bk label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.bk input[type=checkbox],.ck input{min-height:0;width:20px;height:20px;accent-color:var(--g);flex:none}
+.bk select,.bk input{min-height:40px;padding:0 8px;font-size:15px}
+.ck{display:grid;grid-template-columns:repeat(auto-fill,minmax(10em,1fr));gap:6px;margin-top:8px}
+.ck label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--bg)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:10px}
+.stat b{display:block;font:700 22px "Space Grotesk",sans-serif}
+.stat span{font-size:13px;color:var(--mute)}
+@media(max-width:420px){.bk{grid-template-columns:minmax(0,1fr) 6.5em 5.5em}}
+</style>
+<section class="view" id="v-setup" hidden>
+  <div class="hero2"><div class="wrap"><h1>Setup</h1><p style="margin:6px 0 0">Data, your books, alerts, and how picks are scored.</p></div></div>
+  <div class="wrap">
+    <div class="card flds" id="statusCard"></div>
+    <div class="card">
+      <h2>Your sportsbooks</h2>
+      <p class="note" style="margin:0">Tick the books you bet at. Mark a book limited and set its max bet so stakes stay under it, or closed so it stops getting picks.</p>
+      <div class="books" id="sBooks"></div>
+      <h2 style="margin-top:18px">Sharp reference books</h2>
+      <p class="note" style="margin:0">Used only to build the fair line. Pinnacle counts 4×, Circa and Novig 3×, others 2×.</p>
+      <div class="ck" id="sSharp"></div>
+    </div>
+    <div class="card flds">
+      <h2>Scoring and sizing</h2>
+      <div class="pair"><label class="f">Bankroll ($)<input id="sBank" inputmode="decimal" data-k="bankroll" data-n="1"></label><label class="f">Kelly fraction<select id="sKelly" data-k="kelly" data-n="1"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.125">Eighth</option></select></label></div>
+      <div class="pair"><label class="f">Max bet (% of bankroll)<input id="sCap" inputmode="decimal" data-k="cap" data-pct="1"></label><label class="f">Minimum EV (%)<input id="sMin" inputmode="decimal" data-k="min_ev" data-pct="1"></label></div>
+      <div class="pair"><label class="f">Minimum confidence (%)<input id="sConf" inputmode="decimal" data-k="min_conf" data-pct="1"></label><label class="f">Remove vig with<select id="sDv" data-k="devig"><option value="power">Power method</option><option value="mult">Multiplicative</option><option value="add">Additive</option></select></label></div>
+      <label class="f">Fair line from<select id="sWt" data-k="weighting"><option value="sharp">All books, sharp books weighted</option><option value="pin">Pinnacle only (when listed)</option><option value="equal">All books, equal weight</option></select></label>
+      <p class="note" style="margin:0">Each pick's fair line leaves out the book you'd bet at. Confidence is the chance the fair price really beats yours, given how much the books disagree; props get a wider error margin because they're priced less carefully.</p>
+    </div>
+    <div class="card flds">
+      <h2>Sports, props and refresh</h2>
+      <div class="ck" id="sSports"></div>
+      <div class="ck"><label><input type="checkbox" id="sProps" data-k="props_on" data-b="1">Pull player props</label></div>
+      <div class="pair"><label class="f">Props for games starting within (hours)<input id="sPW" inputmode="decimal" data-k="props_window_hours" data-n="1"></label><label class="f">Props for at most (games)<input id="sPM" inputmode="numeric" data-k="props_max_events" data-n="1"></label></div>
+      <div class="pair"><label class="f">Refresh props every (min)<input id="sPMin" inputmode="numeric" data-k="props_minutes" data-n="1"></label><label class="f">Refresh lines near game time (min)<input id="sNear" inputmode="numeric" data-k="poll_minutes_near" data-n="1"></label></div>
+      <label class="f">Refresh lines otherwise (min)<input id="sFar" inputmode="numeric" data-k="poll_minutes_far" data-n="1"></label>
+      <div class="card" style="margin:0;background:var(--mist);border:0" id="credits"></div>
+    </div>
+    <div class="card flds">
+      <h2>Phone alerts</h2>
+      <label class="f">Alert me for<select id="sAlert" data-k="alert_grade"><option value="A">Grade A picks</option><option value="B">Grade A and B picks</option><option value="C">Every pick</option><option value="off">No picks</option></select></label>
+      <div class="ck"><label><input type="checkbox" id="sAArb" data-k="alert_arbs" data-b="1">Sure-profit bets</label><label><input type="checkbox" id="sAStale" data-k="alert_stale" data-b="1">Stale lines (B or better)</label></div>
+      <p class="note" style="margin:0">Alerts come through the free ntfy app. Install it, subscribe to the topic you set as NTFY_TOPIC, then send a test from the status card above.</p>
+    </div>
+    <p class="note">Bet only money you can afford to lose. Gambling problem? Call 1-800-GAMBLER (1-800-426-2537).</p>
+  </div>
+</section>
+</main>
+
+<style>
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 10px;color:var(--mute);text-decoration:none;font-size:12px;font-weight:500;min-height:56px}
+.tabs a[aria-current=page]{color:var(--gd);font-weight:700}
+.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--card);padding:10px 16px;border-radius:12px;font-size:15px;transition:.25s;pointer-events:none;z-index:7;max-width:calc(100% - 32px)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<nav class="tabs" id="tabs" aria-label="Sections" hidden>
+  <a href="#picks" id="t-picks"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Picks</a>
+  <a href="#board" id="t-board"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Odds</a>
+  <a href="#props" id="t-props"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></svg>Props</a>
+  <a href="#tracker" id="t-tracker"><svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M7 14l4-4 3 3 5-6"/></svg>Tracker</a>
+  <a href="#tools" id="t-tools"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg>Tools</a>
+  <a href="#setup" id="t-setup"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Setup</a>
+</nav>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
