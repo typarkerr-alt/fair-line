@@ -99,6 +99,10 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
 <section id="login" class="wrap" hidden>
   <div class="card pad flds" style="max-width:400px;margin:48px auto">
     <h1 style="font-size:26px">Sign in</h1>
+    <div id="oauthRow" class="flds" hidden>
+      <button class="btn" type="button" id="googleBtn">Continue with Google</button>
+      <p class="note" style="margin:0;text-align:center">or use your email</p>
+    </div>
     <form id="loginForm" class="flds">
       <label class="f">Email<input id="lEmail" type="email" autocomplete="username" required></label>
       <label class="f">Password<input id="lPass" type="password" autocomplete="current-password" required></label>

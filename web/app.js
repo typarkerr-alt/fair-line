@@ -537,6 +537,7 @@ async function start() {
   $('#src').innerHTML = '<i class="dot warn"></i>Signed out'; $('#login').hidden = false;
   let signup = false;
   const setMode = () => { $('#login h1').textContent = signup ? 'Create your account' : 'Sign in'; $('#loginForm button[type=submit]').textContent = signup ? 'Create account' : 'Sign in'; $('#lSwap').textContent = signup ? 'Have an account? Sign in' : 'New here? Create an account'; $('#lPass').autocomplete = signup ? 'new-password' : 'current-password'; };
+  if (!DEMO) { $('#oauthRow').hidden = false; $('#googleBtn').addEventListener('click', async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split('#')[0] } }); if (error) $('#lMsg').textContent = error.message; }); }
   $('#loginForm').insertAdjacentHTML('beforeend', '<button class="btn g" type="button" id="lSwap"></button>');
   setMode();
   $('#lSwap').addEventListener('click', () => { signup = !signup; setMode(); $('#lMsg').textContent = ''; });
