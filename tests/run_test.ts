@@ -32,7 +32,7 @@ globalThis.fetch = (async (input: any, init?: any) => {
   return realFetch(input, init);
 }) as typeof fetch;
 
-DB.app_config = [{ id: 1, books: E.DEFAULT_BOOKS, sharp_books: E.DEFAULT_SHARP_BOOKS, sports: ['basketball_nba', 'icehockey_nhl', 'americanfootball_nfl'], props_on: true, props_window_hours: 3, props_max_events: 6, props_minutes: 10, poll_minutes_near: 5, poll_minutes_far: 30, paused: false, last_scores_at: null }];
+DB.app_config = [{ id: 1, books: E.DEFAULT_BOOKS, sharp_books: E.DEFAULT_SHARP_BOOKS, sports: ['basketball_nba', 'icehockey_nhl', 'americanfootball_nfl'], max_sports_per_pull: 3, props_on: true, props_window_hours: 3, props_max_events: 6, props_minutes: 10, poll_minutes_near: 5, poll_minutes_far: 30, paused: false, last_scores_at: null }];
 const user = (id: string, topic: string | null, extra = {}) => ({ user_id: id, bankroll: 1000, kelly: 0.25, cap: 0.03, min_ev: 0.01, min_conf: 0.6, devig: 'power', weighting: 'sharp', my_books: E.DEFAULT_MY_BOOKS, alert_grade: 'B', alert_arbs: true, alert_stale: true, ntfy_topic: topic, ...extra });
 DB.user_settings = [user('u1', 'topic-admin'), user('u2', 'topic-member', { my_books: ['fanduel', 'draftkings'], alert_grade: 'A' }), user('u3', null)];
 DB.admins = [{ user_id: 'u1' }];
@@ -133,6 +133,17 @@ DB.book_limits = [{ user_id: 'u1', book: 'espnbet', status: 'closed' }];
 DB.alerts_sent = []; pushes.length = 0;
 await call('pull');
 ok(!pushes.filter(p => p.topic === 'topic-admin').some(p => /theScore/.test(p.message)), 'a book the user marked closed never appears in their alerts');
+
+// sport rotation: with a one-sport budget, each pull refreshes the sport that waited longest
+DB.app_config[0].max_sports_per_pull = 1; DB.app_config[0].sport_pulled = {};
+const rot: string[] = [];
+for (let i = 0; i < 3; i++) {
+  calls.length = 0;
+  await call('pull');
+  const hit = calls.filter(c => /\/odds\/?\?/.test(c) && !c.includes('/events/')).map(c => c.split('/')[3]);
+  rot.push(hit.join(','));
+}
+ok(rot.every(x => x.split(',').length === 1) && new Set(rot).size === 3, 'rotation refreshes one sport per pull and cycles through all three: ' + rot.join(' > '));
 
 // paused
 DB.app_config[0].paused = true;

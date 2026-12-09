@@ -124,25 +124,37 @@ async function run(force: boolean) {
   const softBooks: string[] = cfg.books || E.DEFAULT_BOOKS;
   const books = [...new Set([...softBooks, ...(cfg.sharp_books || [])])];
 
-  // 1. game lines. The schedule lookup is free, so skip any sport with no game in the next day and a half.
+  // 1. game lines. The schedule lookup is free, so first find which sports have a game soon, then refresh only the few
+  //    that matter most this time: sports with a game inside 6 hours first, then whichever was refreshed longest ago.
+  //    That keeps credit use flat however many sports are switched on.
+  const pulledAt: Record<string, string> = { ...(cfg.sport_pulled || {}) };
+  const cands: { sport: string; soon: boolean; last: number }[] = [];
   for (const sport of cfg.sports || []) {
+    let upcoming = true, soon = false;
     try {
-      if (!force) {
-        let upcoming = true;
-        try {
-          const sched = await odds(`/sports/${sport}/events`, { dateFormat: 'iso' }) as Row[];
-          upcoming = sched.some(e => { const t = Date.parse(e.commence_time); return t > now - 4.5 * 36e5 && t < now + 36 * 36e5; });
-        } catch (_) { /* unknown schedule: pull anyway */ }
-        if (!upcoming) { notes.push(`${sport}: no games soon, skipped`); continue; }
-      }
+      const sched = await odds(`/sports/${sport}/events`, { dateFormat: 'iso' }) as Row[];
+      const ts = sched.map(e => Date.parse(e.commence_time)).filter(t => t > now - 4.5 * 36e5);
+      upcoming = ts.some(t => t < now + 36 * 36e5);
+      soon = ts.some(t => t < now + 6 * 36e5);
+    } catch (_) { /* unknown schedule: treat as a candidate */ }
+    if (!upcoming && !force) { notes.push(`${sport}: no games soon, skipped`); continue; }
+    cands.push({ sport, soon, last: pulledAt[sport] ? Date.parse(pulledAt[sport]) : 0 });
+  }
+  cands.sort((a, b) => Number(b.soon) - Number(a.soon) || a.last - b.last);
+  const maxSports = Math.max(1, Number(cfg.max_sports_per_pull ?? 2));
+  if (cands.length > maxSports) notes.push(`rotating: ${cands.slice(maxSports).map(c => c.sport).join(', ')} next`);
+  for (const { sport } of cands.slice(0, maxSports)) {
+    try {
       const data = await odds(`/sports/${sport}/odds/`, { bookmakers: books.join(','), markets: 'h2h,spreads,totals', oddsFormat: 'decimal', includeLinks: 'true' });
       const { events, quotes } = E.normalize(data, at);
+      pulledAt[sport] = at;
       if (!events.length) continue;
       try { (quotes as Record<string, unknown>[]).push(...kalshiQuotes(events, await fetchKalshi(sport), at)); } catch (e) { notes.push('kalshi: ' + String((e as Error).message || e)); } // optional source: never block the pull
       await upsert('events', events.map((e: Row) => ({ ...e, updated_at: at })), 'id');
       await storeQuotes(events.map((e: Row) => e.id), E.MAIN_MARKETS, quotes, at);
     } catch (e) { notes.push(String((e as Error).message || e)); }
   }
+  await must(sb.from('app_config').update({ sport_pulled: pulledAt }).eq('id', 1));
 
   // 1b. player props for games starting soon (priced per game, so the costly part)
   if (cfg.props_on) {

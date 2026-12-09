@@ -98,6 +98,9 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .flds{display:grid;gap:12px;align-content:start}
 .scroll{overflow-x:auto}
+.bar{height:8px;border-radius:4px;background:#8883;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc,#00b86b)}.bar.warn i{background:var(--amb,#d9930d)}.bar.bad i{background:var(--red,#d33)}
+.age{position:fixed;inset:0;z-index:60;background:var(--bg,#fff);display:grid;place-items:center;padding:20px;overflow:auto}.age[hidden]{display:none}.agec{width:100%;max-width:420px;display:grid;gap:14px}.agec h1{font:700 30px/1.1 "Inter Tight",sans-serif;margin:0}.pair3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:8px}.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px}.chk a{color:var(--acci)}.agec .btn:disabled{opacity:.45}
+.recap{margin:8px 0 12px;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45}
 .back{display:inline-block;margin:10px 0 0;font-weight:600;color:var(--acci);text-decoration:none}.gm2 .out{padding:12px 16px}.mv{display:block;font-size:12px;margin-top:2px}
 .sec{font-size:13px;font-weight:600;color:var(--mute);margin:22px 4px 8px}
 </style>
@@ -203,7 +206,7 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
     <div id="guard"></div>
     <div id="glance"></div>
     <div class="ctl"><div class="sg" id="pType" role="group" aria-label="Bet type"></div><select class="sel" id="pSport" aria-label="Sport"></select><select class="sel" id="pSort" aria-label="Sort"></select></div>
-    <div id="stateNote"></div><div id="stateAsk"></div>
+    <div id="recap"></div><div id="stateNote"></div><div id="stateAsk"></div>
     <div id="swipe"></div>
     <div id="top"></div>
     <div id="scan"></div>
@@ -300,6 +303,7 @@ details.add summary::-webkit-details-marker{display:none}
   <div class="wrap">
     <div class="ph"><h1 id="tHead">Your bets</h1><p id="tSub"></p></div>
     <div id="obets"></div>
+    <div id="bankroll"></div>
     <div class="kp" id="kpis"></div>
     <div class="card pad" style="margin-top:12px">
       <h3 style="font-size:16px">Profit vs expected</h3>
@@ -474,7 +478,8 @@ details.add summary::-webkit-details-marker{display:none}
     <div class="card grp">
       <div class="li"><span>Send feedback<small>Tell us what to fix or add</small></span><a class="btn sm g" href="mailto:ty.parkerr@gmail.com?subject=Fair%20Line%20feedback">Email</a></div>
       <div class="li"><span>Welcome tour<small>How Fair Line works, in 3 cards</small></span><button class="btn sm g" type="button" data-tour="1">Replay</button></div>
-      <div class="li"><span>Privacy and terms</span><span><a href="privacy.html" style="color:var(--acci)">Privacy</a> · <a href="terms.html" style="color:var(--acci)">Terms</a></span></div>
+      <div class="li"><span>Legal</span><span><a href="terms.html" style="color:var(--acci)">Terms</a> · <a href="privacy.html" style="color:var(--acci)">Privacy</a> · <a href="terms.html#responsible" style="color:var(--acci)">Bet responsibly</a></span></div>
+      <div class="li"><span>About Fair Line<small>An information tool. It is not a sportsbook, takes no bets and does not handle money. Not betting advice. 21+.</small></span></div>
     </div>
     <p class="note" style="margin:24px 4px 0">Bet only money you can afford to lose. Gambling problem? Call 1-800-GAMBLER (1-800-426-2537).</p>
   </div>
@@ -502,6 +507,7 @@ details.add summary::-webkit-details-marker{display:none}
 <script type="module" src="app.js"></script>
 <button class="totop" id="toTop" type="button" aria-label="Back to top">↑</button>
 <div id="deck" class="deck" hidden></div>
+<div id="age" class="age" hidden></div>
 <div class="onb" id="onb" role="dialog" aria-modal="true" aria-label="Welcome to Fair Line" hidden><div class="onbc card" id="onbc"></div></div>
 <script>if('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>

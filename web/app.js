@@ -23,7 +23,7 @@ const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 const USER_KEYS = ['bankroll', 'kelly', 'cap', 'min_ev', 'min_conf', 'devig', 'weighting', 'my_books', 'alert_grade', 'alert_arbs', 'alert_stale', 'ntfy_topic'];
 const DEFAULT_USER = { bankroll: 1000, kelly: 0.25, cap: 0.03, min_ev: 0.01, min_conf: 0.6, devig: 'power', weighting: 'sharp', my_books: E.DEFAULT_MY_BOOKS, alert_grade: 'A', alert_arbs: true, alert_stale: true, ntfy_topic: null };
 const DEFAULT_APP = { books: E.DEFAULT_BOOKS, sharp_books: E.DEFAULT_SHARP_BOOKS, sports: ['basketball_nba', 'americanfootball_nfl', 'icehockey_nhl'], props_on: true, props_window_hours: 3, props_max_events: 6, props_minutes: 10, poll_minutes_near: 5, poll_minutes_far: 30, paused: false };
-const SPORTS = [['basketball_nba', 'NBA'], ['americanfootball_nfl', 'NFL'], ['icehockey_nhl', 'NHL'], ['baseball_mlb', 'MLB'], ['americanfootball_ncaaf', 'College football'], ['basketball_ncaab', 'College basketball']];
+const SPORTS = [['americanfootball_nfl', 'NFL'], ['basketball_nba', 'NBA'], ['icehockey_nhl', 'NHL'], ['americanfootball_ncaaf', 'College football'], ['basketball_ncaab', 'College basketball'], ['baseball_mlb', 'MLB'], ['soccer_epl', 'Premier League'], ['soccer_usa_mls', 'MLS'], ['soccer_uefa_champs_league', 'Champions League'], ['soccer_spain_la_liga', 'La Liga']];
 const SHARP_BOOKS = ['pinnacle', 'circasports', 'novig', 'prophetx', 'lowvig', 'betonlineag'];
 
 const ST = { user: null, isAdmin: false, cfg: { ...DEFAULT_USER }, app: { ...DEFAULT_APP }, limits: {}, events: new Map(), quotes: [], groups: [], picks: [], arbs: [], server: new Map(), bets: [], linked: [], pull: null, hist: new Map(), ssEnabled: false, local: null, sampleBets: null };
@@ -59,6 +59,7 @@ async function loadLive() {
     q(sb.from('pull_log').select('*').order('at', { ascending: false }).limit(1)),
   ]);
   try { ST.results = await q(sb.from('pick_results').select('*').order('commence_time', { ascending: false }).limit(1000)); } catch (_) { ST.results = []; }
+  try { const since = (ls.get('fl-snap', null) || {}).at; ST.firedAlerts = since ? await q(sb.from('price_alerts').select('*').not('fired_at', 'is', null).gt('fired_at', new Date(since).toISOString())) : []; } catch (_) { ST.firedAlerts = []; }
   try { ST.alerts = await q(sb.from('price_alerts').select('*').eq('active', true).order('created_at', { ascending: false })); } catch (_) { ST.alerts = []; }
   try { ST.waitlisted = (await q(sb.from('live_waitlist').select('user_id').eq('user_id', uid))).length > 0; } catch (_) { ST.waitlisted = false; }
   if (!us.length) { await q(sb.from('user_settings').upsert({ user_id: uid })); }
@@ -184,6 +185,32 @@ function renderGlance() {
 }
 
 
+
+
+/* ---------- 21+ age gate ---------- */
+// A self-declared check, shown once. Only "confirmed" is saved, never the birthday.
+const ageOk = () => ls.get('fl-age-ok', 0) > 0;
+function ageGate() {
+  return new Promise(resolve => {
+    const el = $('#age'); el.hidden = false; document.body.style.overflow = 'hidden';
+    const blocked = () => { el.innerHTML = `<div class="agec"><h1>Sorry</h1><p>Fair Line is for people 21 and older.</p><p class="note">${esc(HELP)}</p></div>`; };
+    if (ls.get('fl-age-no', 0)) return blocked();
+    const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], y0 = new Date().getFullYear();
+    el.innerHTML = `<div class="agec"><h1>Are you 21 or older?</h1><p class="note" style="margin:0">Fair Line shows sports betting odds, so we need to check your age. We don’t save your birthday.</p>
+      <div class="pair3"><select id="aM" aria-label="Birth month"><option value="">Month</option>${MON.map((m, i) => `<option value="${i}">${m}</option>`).join('')}</select><select id="aD" aria-label="Birth day"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select><select id="aY" aria-label="Birth year"><option value="">Year</option>${Array.from({ length: 100 }, (_, i) => `<option>${y0 - i}</option>`).join('')}</select></div>
+      <label class="chk"><input type="checkbox" id="aT"> <span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+      <button class="btn a" type="button" id="aGo" disabled>Continue</button><p class="note" id="aErr" style="margin:0"></p></div>`;
+    const ready = () => { $('#aGo').disabled = !($('#aM').value !== '' && $('#aD').value && $('#aY').value && $('#aT').checked); };
+    el.addEventListener('change', ready);
+    $('#aGo').addEventListener('click', () => {
+      const m = +$('#aM').value, d = +$('#aD').value, y = +$('#aY').value, b = new Date(y, m, d);
+      if (b.getMonth() !== m || b.getDate() !== d) { $('#aErr').textContent = 'That date does not exist. Please check it.'; return; }
+      const now = new Date(); let age = now.getFullYear() - y; if (now.getMonth() < m || (now.getMonth() === m && now.getDate() < d)) age--;
+      if (age < 21) { ls.set('fl-age-no', Date.now()); blocked(); return; }
+      ls.set('fl-age-ok', Date.now()); el.hidden = true; document.body.style.overflow = ''; resolve();
+    });
+  });
+}
 
 /* ---------- push notifications and price alerts ---------- */
 const b64u = s => { const r = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
@@ -330,6 +357,56 @@ function renderInjuries(ev) {
     <p class="note" style="margin:8px 0 0">From ESPN’s public injury list. It can lag behind team news.</p></div>`;
 }
 
+
+
+/* ---------- since you last looked ---------- */
+let RECAP;   // undefined = not computed yet this visit; null = nothing to show
+function buildRecap() {
+  const snap = ls.get('fl-snap', null), now = Date.now();
+  if (snap && now - snap.at < 20 * 60e3) return null;                 // a quick reload: keep the earlier baseline
+  const items = [];
+  if (snap) {
+    const before = new Set(snap.picks || []), fresh = ST.picks.filter(p => !before.has(p.id));
+    if (fresh.length) items.push(`<b>${fresh.length} new bet${fresh.length === 1 ? '' : 's'}</b> beat the fair line${fresh[0] ? `, led by ${esc(fresh[0].label)} ${E.fAm(fresh[0].price)}` : ''}.`);
+    const cfg = ecfg();
+    for (const b of ST.bets.filter(x => x.status === 'open').slice(0, 3)) {
+      const g = ST.groups.find(x => x.event.id === b.event_id && x.market === b.market), i = g ? g.outcomes.findIndex(o => o.key === b.outcome && (o.point ?? null) === (b.point ?? null)) : -1;
+      if (!g || i < 0) continue;
+      const best = Math.max(0, ...[...cfg.myBooks].map(k => (g.L[k] || [])[i] || 0));
+      if (best > 1 && Math.abs(best - b.price) > 0.005) items.push(`<b>${esc(b.pick)}</b>: you took ${E.fAm(+b.price)}, now ${E.fAm(best)}. ${best < b.price ? 'The price moved against you, so you got a good number.' : 'It got better since you bet, so the market likes it less.'}`);
+    }
+    const done = ST.bets.filter(b => b.status !== 'open' && b.settled_at && Date.parse(b.settled_at) > snap.at);
+    if (done.length) { const pl = done.reduce((s, b) => s + (+b.pl || 0), 0); items.push(`<b>${done.length} bet${done.length === 1 ? '' : 's'} settled</b>${pl ? `: ${pl >= 0 ? '+' : '−'}${usd(Math.abs(pl), 2)}` : ''}.`); }
+    for (const a of (ST.firedAlerts || [])) items.push(`<b>Price alert hit:</b> ${esc(a.label)} reached ${E.fAm(+a.target)}.`);
+  }
+  ls.set('fl-snap', { at: now, picks: ST.picks.map(p => p.id).slice(0, 300) });
+  return items.length ? { items, since: snap.at } : null;
+}
+function renderRecap() {
+  if (RECAP === undefined && (ST.picks.length || ST.groups.length)) RECAP = buildRecap();
+  const el = $('#recap'); if (!el) return;
+  el.innerHTML = RECAP && !RECAP.closed ? `<div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>Since you last looked</b><span class="note" style="margin:0">${esc(ago(new Date(RECAP.since).toISOString()))}</span></div><ul class="recap">${RECAP.items.map(i => `<li>${i}</li>`).join('')}</ul><button class="btn g sm" type="button" data-recap="x">Got it</button></div>` : '';
+}
+
+
+/* ---------- bankroll, goal and limit ---------- */
+function renderBankroll() {
+  const el = $('#bankroll'); if (!el) return;
+  const sample = !ST.bets.some(b => b.status !== 'open') && ST.sampleBets, start = ST.cfg.bankroll || 1000, pts = CUR.pts;
+  if (CUR.n < 1) { el.innerHTML = `<div class="card pad" style="margin-top:12px"><b>Bankroll</b><p class="note" style="margin:6px 0 0">Your starting bankroll is ${usd(start)}. Log and settle a few bets and your balance line shows up here. You can change the starting amount in Settings.</p></div>`; return; }
+  const now = start + CUR.act, goal = +ls.get('fl-goal', 0), lim = +ls.get('fl-limit', 0), lost = X.netLoss(ST.bets, 30);
+  const vals = pts.map(p => start + p.a), lo = Math.min(...vals, start), hi = Math.max(...vals, goal || 0, start), W = 300, H = 90, X_ = i => 6 + (W - 12) * i / Math.max(1, vals.length - 1), Y_ = v => 8 + (H - 16) * (hi - v) / Math.max(1, hi - lo);
+  const line = vals.map((v, i) => (i ? 'L' : 'M') + X_(i).toFixed(1) + ',' + Y_(v).toFixed(1)).join('');
+  const big = Math.max(0, ...ST.bets.filter(b => b.kind !== 'free_bet').map(b => +b.stake || 0)), lo1 = Math.round(now * 0.01), hi1 = Math.round(now * 0.03);
+  el.innerHTML = `<div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>Bankroll${sample ? ' (sample)' : ''}</b><b class="num ${CUR.act >= 0 ? 'pos' : 'neg'}">${usd(now)}</b></div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Bankroll over time"><line x1="6" x2="${W - 6}" y1="${Y_(start).toFixed(1)}" y2="${Y_(start).toFixed(1)}" stroke="var(--mute)" stroke-dasharray="3 4" opacity=".6"/>${goal > start ? `<line x1="6" x2="${W - 6}" y1="${Y_(goal).toFixed(1)}" y2="${Y_(goal).toFixed(1)}" stroke="var(--acc)" stroke-dasharray="2 3"/>` : ''}<path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2.4"/></svg>
+    <p class="note" style="margin:2px 0 8px">Started at ${usd(start)}. ${CUR.act >= 0 ? 'Up' : 'Down'} ${usd(Math.abs(CUR.act))} over ${CUR.n} settled bet${CUR.n === 1 ? '' : 's'}.</p>
+    ${goal > start ? `<div class="bar"><i style="width:${Math.max(0, Math.min(100, (now - start) / (goal - start) * 100)).toFixed(0)}%"></i></div><p class="note" style="margin:4px 0 8px">${now >= goal ? 'Goal reached.' : `${usd(goal - now)} to go to ${usd(goal)}.`}</p>` : ''}
+    <p style="margin:0 0 8px;font-size:14px"><b>Stake reminder:</b> most bets should be about ${usd(lo1)} to ${usd(hi1)} (1–3% of your bankroll). ${big > now * 0.05 ? `<span class="neg">Your biggest bet, ${usd(big)}, is over 5% of it. One bad night can hurt.</span>` : 'Small bets let the edge play out.'}</p>
+    ${lim > 0 ? `<div class="bar ${lost >= lim ? 'bad' : lost >= lim * 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, lost / lim * 100)).toFixed(0)}%"></i></div><p class="note" style="margin:4px 0 8px">Last 30 days: ${lost > 0 ? 'down ' + usd(lost) : 'no net loss'} of your ${usd(lim)} loss limit.</p>` : '<p class="note" style="margin:0 0 8px">No loss limit set. A limit is the best protection you can give yourself.</p>'}
+    <button class="btn g sm" type="button" data-recimg="1" style="margin-bottom:8px">Share my week as an image</button>
+    <div class="pair"><label class="f">Bankroll goal ($)<input id="goalIn" inputmode="decimal" value="${goal || ''}" placeholder="e.g. ${Math.round(start * 1.25)}"></label><label class="f">Monthly loss limit ($)<input id="limIn2" inputmode="decimal" value="${lim || ''}" placeholder="e.g. ${Math.round(start * 0.2)}"></label></div></div>`;
+}
 
 /* ---------- swipe components ---------- */
 const carousel = (title, hint, cards) => `<div class="spkt"><b>${title}</b><span class="spkh2">${hint}</span><span class="spka"><button type="button" data-spk="-1" aria-label="Previous">‹</button><button type="button" data-spk="1" aria-label="Next">›</button></span></div><div class="spkr" tabindex="0">${cards.join('')}</div><div class="cdots">${cards.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
@@ -856,9 +933,34 @@ async function shareImage(p) {
   x.fillStyle = '#9aa0a6'; x.font = `400 32px ${F}`;
   x.fillText('Odds change fast. This is not a guarantee. 21+.', 80, H - 150);
   x.fillStyle = '#00b86b'; x.font = `600 38px ${F}`; x.fillText('typarkerr-alt.github.io/fair-line', 80, H - 90);
-  const blob = await new Promise(r => c.toBlob(r, 'image/png')), file = new File([blob], 'fair-line-pick.png', { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: I.shareText(p) }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = 'fair-line-pick.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+  await shareCanvas(c, I.shareText(p), 'fair-line-pick.png');
+}
+
+
+async function shareCanvas(c, text, name) {
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')), file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+}
+function weekStats() {
+  const since = Date.now() - 7 * 864e5, rows = ST.bets.filter(b => b.status !== 'open' && b.kind !== 'free_bet' && Date.parse(b.settled_at || b.created_at) >= since);
+  const won = rows.filter(b => b.status === 'won').length, lost = rows.filter(b => b.status === 'lost').length;
+  const clvs = rows.filter(b => b.clv != null && Number.isFinite(+b.clv)).map(b => +b.clv);
+  return { n: rows.length, won, lost, pl: rows.reduce((s, b) => s + E.betPL(b), 0), staked: rows.reduce((s, b) => s + b.stake, 0), clv: clvs.length ? clvs.reduce((s, x) => s + x, 0) / clvs.length : null, beat: clvs.length ? clvs.filter(x => x > 0).length / clvs.length : null, nClv: clvs.length };
+}
+async function recordImage() {
+  const w = weekStats(); if (!w.n) return toast('Settle a few bets this week first');
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), F = '"Inter Tight", Inter, system-ui, sans-serif';
+  x.fillStyle = '#0b0b0c'; x.fillRect(0, 0, W, H); x.fillStyle = '#00b86b'; x.fillRect(0, 0, W, 14);
+  x.fillStyle = '#9aa0a6'; x.font = `600 38px ${F}`; x.fillText('FAIR LINE · MY WEEK', 80, 120);
+  x.fillStyle = '#ffffff'; x.font = `700 110px ${F}`; x.fillText(`${w.won}-${w.lost}`, 80, 300);
+  x.fillStyle = '#9aa0a6'; x.font = `400 40px ${F}`; x.fillText(`${w.n} settled bet${w.n === 1 ? '' : 's'} in the last 7 days`, 80, 365);
+  const stats = [[(w.pl >= 0 ? '+' : '−') + usd(Math.abs(w.pl)), 'Profit'], [w.staked ? fP(w.pl / w.staked, 1) : '—', 'Return on stakes'], [w.clv == null ? '—' : fP(w.clv, 1), 'Avg price vs closing'], [w.beat == null ? '—' : pc(w.beat), 'Beat the closing price']];
+  stats.forEach(([v, l], k) => { const cx = 80 + (k % 2) * 480, cy = 600 + Math.floor(k / 2) * 250; x.fillStyle = k === 0 ? (w.pl >= 0 ? '#00b86b' : '#ff5a5f') : '#ffffff'; x.font = `700 92px ${F}`; x.fillText(v, cx, cy); x.fillStyle = '#9aa0a6'; x.font = `400 36px ${F}`; x.fillText(l, cx, cy + 54); });
+  x.fillStyle = '#9aa0a6'; x.font = `400 32px ${F}`; x.fillText('Beating the closing price is the best early sign of a good bet.', 80, H - 200); x.fillText('Past results are not a guarantee. 21+. Bet responsibly.', 80, H - 150);
+  x.fillStyle = '#00b86b'; x.font = `600 38px ${F}`; x.fillText('typarkerr-alt.github.io/fair-line', 80, H - 90);
+  await shareCanvas(c, `My week on Fair Line: ${w.won}-${w.lost}${w.clv != null ? `, average price ${fP(w.clv, 1)} vs the closing line` : ''}.`, 'fair-line-my-week.png');
 }
 
 /* ---------- install to home screen ---------- */
@@ -1006,7 +1108,7 @@ function renderLearn() {
   L.drawSim($('#simSvg'), s, SIM.n);
   $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
 }
-function renderAll() { renderState(); renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
+function renderAll() { renderRecap(); renderState(); renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderBankroll(); renderTools(); renderLearn(); renderSetup(); }
 
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,input[type=checkbox]'); if (!t) return;
@@ -1019,6 +1121,8 @@ document.addEventListener('click', async ev => {
   else if (d.alertset) { const c = X.convert($('#alP').value); alertSet(c ? c.dec : 0); }
   else if (d.alertdel) { try { await q(sb.from('price_alerts').delete().eq('id', d.alertdel)); ST.alerts = (ST.alerts || []).filter(x => x.id !== d.alertdel); renderAlerts(); } catch (_) { toast('Could not remove that alert'); } }
   else if (d.game) location.hash = '#game/' + encodeURIComponent(d.game);
+  else if (d.recimg) recordImage();
+  else if (d.recap) { if (RECAP) RECAP.closed = true; renderRecap(); }
   else if (d.deckgo !== undefined) deckGo();
   else if (d.deck) { d.deck === 'close' ? deckClose() : d.deck === 'saved' ? (deckClose(), UI.sport = SAVED, renderAll()) : deckAct(d.deck); }
   else if (d.spk) { const r = t.closest('.spkt').nextElementSibling; r.scrollBy({ left: +d.spk * (r.firstElementChild.offsetWidth + 10), behavior: 'smooth' }); }
@@ -1095,6 +1199,7 @@ const chartRO = new ResizeObserver(() => drawChart()); chartRO.observe($('#chart
 /* ---------- start ---------- */
 function showApp() { $('#login').hidden = true; $('#app').hidden = false; $('#tabs').hidden = false; route(); }
 async function start() {
+  if (!ageOk()) await ageGate();
   if (DEMO) { await refresh(); showApp(); return; }
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
   sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
@@ -1140,7 +1245,8 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 setInterval(renderSrc, 30e3);
-document.addEventListener('change', e => { if (e.target.id === 'stateSel0' && e.target.value) { ls.set('fl-state', e.target.value); renderAll(); } });
+const rebank = () => setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('#bankroll')) renderBankroll(); }, 0);
+document.addEventListener('change', e => { if (e.target.id === 'goalIn') { ls.set('fl-goal', Math.max(0, +e.target.value || 0)); rebank(); } if (e.target.id === 'limIn2') { ls.set('fl-limit', Math.max(0, +e.target.value || 0)); renderGuard(); renderSafe(); rebank(); } if (e.target.id === 'stateSel0' && e.target.value) { ls.set('fl-state', e.target.value); renderAll(); } });
 $('#ckSel').addEventListener('change', e => { UI.ck = +e.target.value; UI.ckBook = null; UI.ckPrice = null; renderCheck(); });
 $('#ckBook').addEventListener('change', e => { UI.ckBook = e.target.value; UI.ckPrice = null; renderCheck(); });
 $('#ckPrice').addEventListener('input', e => { UI.ckPrice = e.target.value; renderCheck(); });

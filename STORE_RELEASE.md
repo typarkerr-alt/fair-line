@@ -4,7 +4,9 @@ Fair Line is a free web app (PWA) on GitHub Pages with a Supabase backend. To li
 
 ## Already done
 - [x] Account deletion in the app (Settings, Account) and data download (Apple requires deletion for apps with sign-in)
-- [x] Privacy policy and terms pages, linked in the app
+- [x] Privacy policy and terms of service pages, linked in the app (have a lawyer read them before launch)
+- [x] 21+ age gate on first open (self-declared birthday, not stored), terms and privacy acceptance, responsible-betting section and helpline
+- [x] State picker that flags states where betting is not legal
 - [x] Responsible-betting tools: monthly limit, breaks, helpline, 21+ notice
 - [x] Works offline (app shell) and as an installable PWA
 - [x] Demo mode with sample odds for app reviewers
@@ -22,3 +24,11 @@ Fair Line is a free web app (PWA) on GitHub Pages with a Supabase backend. To li
 ## Data and pricing
 - Free tier: Odds API free plan, a few refreshes a day.
 - Live (paid, later): upgrade the Odds API plan (about $59/month) and charge users. Apple takes 15 to 30 percent of in-app subscriptions, so price accordingly. Billing code (Stripe) exists but is switched off.
+
+## Legal and compliance notes
+- **Age check:** the in-app gate is self-declared, which is what informational betting apps normally use. A real ID check (Veriff, Persona and similar) is only needed if you ever take bets, handle money, or join a sportsbook affiliate program that requires it.
+- **Not a sportsbook:** Fair Line takes no bets and holds no money, so it should not need a gambling licence. Keep it that way. Do not add in-app betting, deposits or prize contests without a lawyer.
+- **Affiliate links:** none today. If you add sportsbook affiliate links later, the sportsbooks' programs and state rules require extra disclosures and age and location gating.
+- **Data rights:** prices come through The Odds API (check their commercial-use terms before charging users). The injury list is ESPN's public, unofficial feed, which ESPN has not licensed for apps. Plan to switch to a licensed source before a big launch.
+- **Trademarks:** sportsbook and team names are used only to identify whose price is shown, with a non-affiliation notice in the terms.
+- **Lawyer review:** the terms and privacy pages are plain-English drafts, not legal advice. A short review by a lawyer who knows gaming law is worth it before launch.
