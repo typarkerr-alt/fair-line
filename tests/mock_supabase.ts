@@ -4,7 +4,7 @@ type Row = Record<string, any>;
 export const DB: Record<string, Row[]> = {};
 const KEYS: Record<string, string[]> = {
   settings: ['id'], app_config: ['id'], user_settings: ['user_id'], admins: ['user_id'], linked_accounts: ['user_id', 'account_id'], events: ['id'], prices: ['event_id', 'market', 'outcome', 'book'], fair_latest: ['fkey'],
-  picks: ['id'], book_limits: ['user_id', 'book'], alerts_sent: ['key'], bets: ['id'],
+  picks: ['id'], pick_results: ['id'], book_limits: ['user_id', 'book'], alerts_sent: ['key'], bets: ['id'],
 };
 let seq = 1;
 const DEFAULTS: Record<string, () => Row> = {

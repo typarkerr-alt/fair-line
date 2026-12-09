@@ -27,7 +27,7 @@ const SPORTS = [['basketball_nba', 'NBA'], ['americanfootball_nfl', 'NFL'], ['ic
 const SHARP_BOOKS = ['pinnacle', 'circasports', 'novig', 'prophetx', 'lowvig', 'betonlineag'];
 
 const ST = { user: null, isAdmin: false, cfg: { ...DEFAULT_USER }, app: { ...DEFAULT_APP }, limits: {}, events: new Map(), quotes: [], groups: [], picks: [], arbs: [], server: new Map(), bets: [], linked: [], pull: null, hist: new Map(), ssEnabled: false, local: null, sampleBets: null };
-const UI = { sort: 'best', sport: 'All', type: 'all', mkt: 'h2h', propGame: '', propMkt: 'all', fbBook: '', fbAmt: 50, tool: 'fb', open: new Set() };
+const UI = { sort: 'best', sport: 'All', type: 'all', mkt: 'h2h', propGame: '', propMkt: 'all', fbBook: '', fbAmt: 50, tool: 'ck', open: new Set() };
 let sb = null, session = null, demo = null;
 
 /* ---------- data ---------- */
@@ -58,6 +58,7 @@ async function loadLive() {
     q(sb.from('linked_accounts').select('*')),
     q(sb.from('pull_log').select('*').order('at', { ascending: false }).limit(1)),
   ]);
+  try { ST.results = await q(sb.from('pick_results').select('*').order('commence_time', { ascending: false }).limit(1000)); } catch (_) { ST.results = []; }
   try { ST.waitlisted = (await q(sb.from('live_waitlist').select('user_id').eq('user_id', uid))).length > 0; } catch (_) { ST.waitlisted = false; }
   if (!us.length) { await q(sb.from('user_settings').upsert({ user_id: uid })); }
   ST.user = session.user;
@@ -166,7 +167,7 @@ function whyText(p) {
 }
 function evBlock(p) {
   let e = null; try { e = I.evidence(p, ST.groups, ecfg()); } catch (_) {}
-  return `<div class="why2">${I.whyHTML(p, e)}</div>${e ? I.evidenceHTML(e, p, ST.pull && ST.pull.at) : ''}<div style="display:flex;gap:8px"><button class="btn g sm" type="button" data-share="${esc(p.id)}">Copy to share</button><button class="btn g sm" type="button" data-star="${esc(p.event_id)}">${saved().has(p.event_id) ? '★ Saved' : '☆ Save game'}</button></div>`;
+  return `<div class="why2">${I.whyHTML(p, e)}</div>${e ? I.evidenceHTML(e, p, ST.pull && ST.pull.at) : ''}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn g sm" type="button" data-share="${esc(p.id)}">Copy text</button><button class="btn g sm" type="button" data-shimg="${esc(p.id)}">Share image</button><button class="btn g sm" type="button" data-star="${esc(p.event_id)}">${saved().has(p.event_id) ? '★ Saved' : '☆ Save game'}</button></div>`;
 }
 const SORTS = { best: 'Best overall', edge: 'Biggest edge', conf: 'Most confident', soon: 'Starting soonest' };
 function sortPicks(a) {
@@ -220,7 +221,7 @@ function renderPicks() {
   $('#plist').innerHTML = PL.slice(1, 80).map((p, j) => {
     const i = j + 1, open = UI.open.has(p.id);
     return `<div class="row"><div class="rm"><span class="gp ${p.grade}" aria-label="Grade ${p.grade}">${p.grade}</span>
-      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
+      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${newPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
       <a class="pb"${href(p.link)} aria-label="Bet at ${esc(E.bookName(p.book))}"><b>${E.fAm(p.price)}</b><small>${esc(E.bookAbbr(p.book))}</small></a></div>
       ${open ? `<div class="rd"><div class="kv"><div><b class="pos">${fP(p.ev)}</b><span>Edge</span></div><div><b>${pc(p.fair_p, 1)}</b><span>Win chance</span></div><div><b>${pc(p.conf)}</b><span>Confidence</span></div><div><b>${usd(p.stake)}</b><span>Suggested bet</span></div></div>
       ${evBlock(p)}<div class="spark" data-i="${i}"><svg></svg></div>
@@ -384,7 +385,7 @@ function drawChart() {
 
 /* ---------- tools ---------- */
 function renderTools() {
-  for (const t of ['fb', 'sz', 'bo', 'pl', 'cv']) { $('#tool-' + t).hidden = UI.tool !== t; }
+  for (const t of ['ck', 'fb', 'sz', 'bo', 'pl', 'cv']) { $('#tool-' + t).hidden = UI.tool !== t; }
   for (const b of document.querySelectorAll('#toolSeg button')) b.setAttribute('aria-pressed', b.dataset.tool === UI.tool);
   const books = ST.cfg.my_books;
   if (!books.includes(UI.fbBook)) UI.fbBook = books[0] || '';
@@ -503,6 +504,8 @@ function route() {
   if (v === 'bets') requestAnimationFrame(drawChart);
   if (v === 'learn') requestAnimationFrame(renderLearn);
   if (v !== 'setup') LASTV = v;
+  if (v === 'picks' && ST.picks.length) ls.set('fl-seen', ST.picks.map(p => p.id).slice(0, 300));
+  renderBadge();
   window.scrollTo(0, 0);
 }
 
@@ -511,6 +514,106 @@ function liveCard() {
   return `<div class="card pad flds"><p style="margin:0"><b>Fair Line is free.</b> Prices refresh a few times a day.</p>
     <p class="note" style="margin:0">Live adds minute-by-minute prices, player props, stale-line alerts and sharper books like Pinnacle and Circa. It is a paid upgrade, coming soon. Join the list and we will tell you when it opens.</p>
     ${ST.waitlisted ? '<div class="gcard" style="margin:0;background:var(--accb)">You’re on the list. We’ll email you.</div>' : '<button class="btn a" type="button" id="joinLive">Notify me about Live</button>'}</div>`;
+}
+
+
+/* ---------- display settings: theme and odds format ---------- */
+function applyDisplay() {
+  const th = ls.get('fl-theme', 'auto');
+  document.documentElement.style.colorScheme = th === 'light' ? 'light' : th === 'dark' ? 'dark' : 'light dark';
+  E.setOddsFormat(ls.get('fl-fmt', 'am'));
+}
+function renderDisplay() {
+  const th = ls.get('fl-theme', 'auto'), fm = ls.get('fl-fmt', 'am');
+  $('#dispCard').innerHTML = `<div class="li"><span>Theme</span><select id="themeSel" aria-label="Theme">${[['auto', 'Match my phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<option value="${k}"${th === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="li"><span>Odds format<small>How prices are shown</small></span><select id="fmtSel" aria-label="Odds format">${[['am', 'American (+150)'], ['dec', 'Decimal (2.50)'], ['frac', 'Fractional (3/2)']].map(([k, t]) => `<option value="${k}"${fm === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
+}
+
+/* ---------- "Should I bet this?" ---------- */
+let CK = [];
+function ckBuild() {
+  CK = [];
+  const cfg = ecfg(), gs = ST.groups.filter(g => !E.isProp(g.market) && Date.parse(g.event.commence_time) > Date.now()).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time) || a.market.localeCompare(b.market));
+  for (const g of gs) g.outcomes.forEach((_, i) => CK.push({ g, i }));
+  return cfg;
+}
+function renderCheck() {
+  const cfg = ckBuild();
+  if (!CK.length) { $('#ckBox').innerHTML = '<p class="note">No upcoming games to check yet.</p>'; return; }
+  if (UI.ck === undefined || !CK[UI.ck]) { UI.ck = 0; UI.ckBook = null; UI.ckPrice = null; }
+  const { g, i } = CK[UI.ck];
+  const books = Object.keys(g.L).sort((a, b) => (cfg.myBooks.has(b) ? 0 : 1) - (cfg.myBooks.has(a) ? 0 : 1) || E.bookName(a).localeCompare(E.bookName(b)));
+  if (!UI.ckBook || !g.L[UI.ckBook]) { UI.ckBook = books.find(b => cfg.myBooks.has(b)) || books[0]; UI.ckPrice = null; }
+  const cur = g.L[UI.ckBook][i];
+  if (!UI.ckPrice) UI.ckPrice = E.fAm(cur);
+  let lastGame = '', opts = '';
+  CK.forEach((c, k) => { const gm = shortGame(c.g.event.away + ' at ' + c.g.event.home); if (gm !== lastGame) { opts += (lastGame ? '</optgroup>' : '') + `<optgroup label="${esc(gm)}">`; lastGame = gm; } opts += `<option value="${k}"${k === UI.ck ? ' selected' : ''}>${esc(c.g.labels[c.i])}</option>`; });
+  $('#ckSel').innerHTML = opts + '</optgroup>';
+  $('#ckBook').innerHTML = books.map(b => `<option value="${esc(b)}"${b === UI.ckBook ? ' selected' : ''}>${esc(E.bookName(b))}${cfg.myBooks.has(b) ? '' : ' (not in my books)'}</option>`).join('');
+  if (document.activeElement !== $('#ckPrice')) $('#ckPrice').value = UI.ckPrice;
+  const c = X.convert($('#ckPrice').value), r = c ? X.checkBet(g, i, UI.ckBook, c.dec, cfg) : null;
+  if (!r) { $('#ckRes').innerHTML = '<p class="note">Enter the price your sportsbook shows, like +110 or −125.</p>'; return; }
+  $('#ckRes').innerHTML = `<div class="verdict ${r.tone}"><b>${esc(r.verdict)}</b><span>${esc(r.line)}</span></div>
+    <div class="cvr"><div><b class="${r.ev >= 0 ? 'pos' : 'neg'}">${fP(r.ev)}</b><span>Edge</span></div><div><b>${pc(r.p, 1)}</b><span>Real win chance</span></div><div><b>${pc(r.breakEven, 1)}</b><span>Chance you need</span></div></div>
+    <p style="margin:10px 0 0">A fair price for this bet is <b>${E.fAm(r.fairDec)}</b>. ${r.stake ? `A sensible bet size is <b>${usd(r.stake)}</b>.` : 'Not worth a bet at this price.'}</p>
+    ${r.alt ? `<div class="gcard" style="margin-top:8px;background:var(--accb)"><b>Better price:</b> ${esc(E.bookName(r.alt.book))} pays ${E.fAm(r.alt.dec)}.</div>` : ''}
+    ${r.thin ? '<p class="note" style="margin:8px 0 0">Only a few books are pricing this, so treat the result as a rough guide.</p>' : ''}`;
+}
+
+/* ---------- Fair Line's scorecard ---------- */
+function renderScore() {
+  const R = ST.results || [];
+  if (DEMO) { $('#score').innerHTML = '<div class="card pad" style="margin-top:12px"><h3 style="font-size:16px">Our scorecard</h3><p class="note" style="margin:6px 0 0">Once connected, Fair Line grades every bet it recommends against the final price before the game, and shows the record here.</p></div>'; return; }
+  const n = R.length, beat = R.filter(r => r.beat).length, avg = n ? R.reduce((a, r) => a + Number(r.clv), 0) / n : 0;
+  const by = ['A', 'B', 'C'].map(gr => { const x = R.filter(r => r.grade === gr); return { gr, n: x.length, beat: x.filter(r => r.beat).length, avg: x.length ? x.reduce((a, r) => a + Number(r.clv), 0) / x.length : 0 }; }).filter(x => x.n);
+  const body = n < 10 ? `<p class="note" style="margin:6px 0 0">Too early to judge. We have graded ${n} bet${n === 1 ? '' : 's'} so far. The record fills in as games finish.</p>`
+    : `<div class="cvr"><div><b>${n}</b><span>Bets graded</span></div><div><b>${pc(beat / n)}</b><span>Beat the closing price</span></div><div><b class="${avg >= 0 ? 'pos' : 'neg'}">${fP(avg, 2)}</b><span>Average edge kept</span></div></div>
+      <table class="bd" style="margin-top:10px"><thead><tr><th>Grade</th><th>Bets</th><th>Beat close</th><th>Avg edge</th></tr></thead><tbody>${by.map(x => `<tr><td>${x.gr}</td><td class="num">${x.n}</td><td class="num">${pc(x.beat / x.n)}</td><td class="num">${fP(x.avg, 2)}</td></tr>`).join('')}</tbody></table>`;
+  $('#score').innerHTML = `<div class="card pad" style="margin-top:12px"><h3 style="font-size:16px">Our scorecard</h3>${body}<p class="note" style="margin:10px 0 0">We grade every recommended bet against the fair price just before the game starts. Beating it is the best early sign a bet had real value. It is not a win-loss record, and prices come from the last update we saw, so on the free plan this is approximate.</p></div>`;
+}
+
+/* ---------- new picks badge ---------- */
+let SEEN0, NEW = new Set();
+function renderBadge() {
+  const ids = ST.picks.map(p => p.id);
+  if (SEEN0 === undefined) { const s = ls.get('fl-seen', null); SEEN0 = s === null ? null : new Set(s); }
+  NEW = SEEN0 === null ? new Set() : new Set(ids.filter(id => !SEEN0.has(id)));
+  const onPicks = (location.hash.slice(1) || 'picks') === 'picks';
+  if (onPicks && ids.length) ls.set('fl-seen', ids.slice(0, 300));
+  const b = $('#newBadge'); b.hidden = onPicks || !NEW.size; b.textContent = NEW.size > 9 ? '9+' : NEW.size;
+}
+const newPill = p => NEW.has(p.id) ? '<span class="pill" style="background:var(--accb);color:var(--acci)">New</span> ' : '';
+
+/* ---------- share a pick as an image ---------- */
+async function shareImage(p) {
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), F = '"Inter Tight", Inter, system-ui, sans-serif';
+  x.fillStyle = '#0b0b0c'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#00b86b'; x.fillRect(0, 0, W, 14);
+  x.fillStyle = '#9aa0a6'; x.font = `600 38px ${F}`; x.fillText('FAIR LINE', 80, 120);
+  x.fillStyle = '#ffffff'; x.font = `700 84px ${F}`;
+  const words = (p.label + ' ' + E.fAm(p.price)).split(' '); let line = '', y = 280;
+  for (const w of words) { const t = line + w + ' '; if (x.measureText(t).width > W - 160 && line) { x.fillText(line, 80, y); line = w + ' '; y += 100; } else line = t; }
+  x.fillText(line, 80, y);
+  x.fillStyle = '#9aa0a6'; x.font = `400 40px ${F}`; x.fillText(shortGame(p.game) + ' · ' + E.bookName(p.book), 80, y + 80);
+  const stats = [[fP(p.ev), 'Edge'], [pc(p.fair_p, 1), 'Real win chance'], [pc(p.conf), 'Confidence'], [p.grade, 'Grade']];
+  stats.forEach(([v, l], k) => { const cx = 80 + (k % 2) * 480, cy = 640 + Math.floor(k / 2) * 230; x.fillStyle = k === 0 ? '#00b86b' : '#ffffff'; x.font = `700 96px ${F}`; x.fillText(v, cx, cy); x.fillStyle = '#9aa0a6'; x.font = `400 36px ${F}`; x.fillText(l, cx, cy + 56); });
+  x.fillStyle = '#9aa0a6'; x.font = `400 32px ${F}`;
+  x.fillText('Odds change fast. This is not a guarantee. 21+.', 80, H - 150);
+  x.fillStyle = '#00b86b'; x.font = `600 38px ${F}`; x.fillText('typarkerr-alt.github.io/fair-line', 80, H - 90);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')), file = new File([blob], 'fair-line-pick.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: I.shareText(p) }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = 'fair-line-pick.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+}
+
+/* ---------- install to home screen ---------- */
+let deferredInstall = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; renderInstall(); });
+function renderInstall() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const off = standalone || ls.get('fl-inst-x', 0) > Date.now() || ls.get('fl-visits', 0) < 2 || (!deferredInstall && !ios);
+  $('#install').innerHTML = off ? '' : `<div class="card pad" style="margin-top:12px"><b>Add Fair Line to your home screen</b><p class="note" style="margin:4px 0 8px">${deferredInstall ? 'Open it like an app, with one tap.' : 'Tap the Share button, then “Add to Home Screen”.'}</p><div style="display:flex;gap:8px">${deferredInstall ? '<button class="btn a sm" type="button" data-inst="go">Install</button>' : ''}<button class="btn g sm" type="button" data-inst="x">Not now</button></div></div>`;
 }
 
 /* ---------- starred games ---------- */
@@ -633,7 +736,7 @@ function renderLearn() {
   L.drawSim($('#simSvg'), s, SIM.n);
   $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
 }
-function renderAll() { renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
+function renderAll() { renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
 
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,input[type=checkbox]'); if (!t) return;
@@ -642,6 +745,9 @@ document.addEventListener('click', async ev => {
   else if (d.share) { const p = ST.picks.find(x => x.id === d.share); if (p) { const tx = I.shareText(p); try { await navigator.clipboard.writeText(tx); t.textContent = 'Copied'; } catch (_) { t.textContent = 'Copy failed'; } } }
   else if (d.simrun) renderLearn();
   else if (d.star) toggleStar(d.star);
+  else if (d.shimg) { const p = ST.picks.find(x => x.id === d.shimg); if (p) shareImage(p); }
+  else if (d.ckgo) { UI.tool = 'ck'; location.hash = '#tools'; }
+  else if (d.inst) { if (d.inst === 'go' && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } ls.set('fl-inst-x', Date.now() + 14 * 864e5); renderInstall(); }
   else if (d.pldel) { UI.pl = (UI.pl || []).filter(k => k !== d.pldel); renderParlay(); }
   else if (d.brk) { if (d.brk === 'end') ls.set('fl-break', 0); else ls.set('fl-break', Date.now() + (+d.brk) * 36e5); renderAll(); toast(d.brk === 'end' ? 'Break ended' : 'Break started. Picks are hidden.'); }
   else if (d.tour) { if (d.tour === 'next') { tourStep++; renderTour(); } else if (d.tour === '1') openTour(); else closeTour(); }
@@ -755,6 +861,12 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 setInterval(renderSrc, 30e3);
+$('#ckSel').addEventListener('change', e => { UI.ck = +e.target.value; UI.ckBook = null; UI.ckPrice = null; renderCheck(); });
+$('#ckBook').addEventListener('change', e => { UI.ckBook = e.target.value; UI.ckPrice = null; renderCheck(); });
+$('#ckPrice').addEventListener('input', e => { UI.ckPrice = e.target.value; renderCheck(); });
+$('#dispCard').addEventListener('change', e => { if (e.target.id === 'themeSel') ls.set('fl-theme', e.target.value); if (e.target.id === 'fmtSel') ls.set('fl-fmt', e.target.value); applyDisplay(); renderAll(); });
+applyDisplay();
+ls.set('fl-visits', ls.get('fl-visits', 0) + 1);
 start();
 
 $('#pSort').addEventListener('change', e => { UI.sort = e.target.value; renderPicks(); });

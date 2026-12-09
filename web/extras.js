@@ -135,3 +135,23 @@ export function netLoss(bets, days, now = Date.now()) {
   for (const b of bets) if (b.status !== 'open' && Date.parse(b.settled_at || b.created_at) >= since) pl += E.betPL(b);
   return -pl;
 }
+
+/* ---------- "Should I bet this?" ---------- */
+// g: a group from E.groupQuotes, i: outcome index, book: the sportsbook the user is looking at, dec: the decimal price they see there.
+export function checkBet(g, i, book, dec, cfg) {
+  if (!(dec > 1)) return null;
+  const a = E.analyze(g, cfg);
+  const f = E.fairOf(a.dv, i, book, cfg.weighting, E.isProp(g.market) ? 0.025 : 0.015);
+  if (!f) return null;
+  const ev = f.p * dec - 1, conf = E.PHI(ev / (dec * f.se));
+  let alt = null;
+  for (const b of Object.keys(g.L)) if (b !== book && cfg.myBooks.has(b) && g.L[b][i] > dec * 1.005 && (!alt || g.L[b][i] > alt.dec)) alt = { book: b, dec: g.L[b][i] };
+  let tone, verdict, line;
+  if (ev >= 0.03 && conf >= 0.8) { tone = 'good'; verdict = 'Good bet'; line = 'This price is clearly better than the fair price, and the books agree.'; }
+  else if (ev >= 0.015 && conf >= 0.65) { tone = 'good'; verdict = 'Decent bet'; line = 'A real edge, though a modest one.'; }
+  else if (ev >= 0.005) { tone = 'ok'; verdict = 'Small edge'; line = 'Slightly better than fair. Fine if you like the bet, but not a standout.'; }
+  else if (ev > -0.01) { tone = 'ok'; verdict = 'Fair price'; line = 'About what this bet is worth. No edge either way.'; }
+  else if (ev > -0.04) { tone = 'warn'; verdict = 'Below fair'; line = 'You are paying a bit more than this bet is worth.'; }
+  else { tone = 'bad'; verdict = 'Poor price'; line = 'This pays well under the fair price. Skip it or shop around.'; }
+  return { p: f.p, ev, conf, tone, verdict, line, breakEven: 1 / dec, fairDec: 1 / f.p, books: f.n, stake: ev > 0 ? E.stakeFor(f.p, dec, cfg, book) : 0, alt, thin: f.n < 3 };
+}

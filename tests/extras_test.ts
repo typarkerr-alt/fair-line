@@ -29,4 +29,14 @@ const bets = [{ status: 'won', stake: 10, price: 2, fair_p: 0.5, kind: 'normal',
 const bd = X.breakdown(bets, (b: any) => b.sport); ok(bd.length === 1 && bd[0].n === 2 && near(bd[0].pl, 0), 'breakdown ignores open bets');
 ok(X.toCSV([{ pick: 'A, "B"', stake: 5 }]).split('\n')[1].includes('"A, ""B"""'), 'csv escapes commas and quotes');
 ok(near(X.netLoss([{ status: 'lost', stake: 25, price: 2, kind: 'normal', settled_at: new Date().toISOString() }], 30), 25), 'net loss counts recent losses');
+// check a bet
+const mkG = (L: Record<string, number[]>) => ({ event: ev.get('e1'), market: 'h2h', outcomes: [{ name: 'A', key: 'A', point: null }, { name: 'B', key: 'B', point: null }], L, K: Object.fromEntries(Object.keys(L).map(k => [k, [null, null]])), C: Object.fromEntries(Object.keys(L).map(k => [k, [null, null]])), labels: ['A ML', 'B ML'] });
+const cfg = { devig: 'power', weighting: 'sharp', myBooks: new Set(['dk', 'fd']), minEv: 0.01, minConf: 0.6, bankroll: 1000, kelly: 0.25, cap: 0.03, limits: {} };
+const G = mkG({ pinnacle: [1.909, 1.909], novig: [1.92, 1.92], lowvig: [1.91, 1.91], dk: [1.80, 2.0], fd: [2.05, 1.8] });
+const gd = X.checkBet(G, 0, 'fd', 2.05, cfg)!; ok(gd.tone === "good" && gd.ev > 0.03 && gd.stake > 0, 'check: a price well above the sharp consensus is a good bet');
+const bad = X.checkBet(G, 0, 'dk', 1.80, cfg)!; ok(bad.tone === 'bad' && bad.alt && bad.alt.book === 'fd' && bad.stake === 0, 'check: a poor price says skip and points to the better book');
+const fair = X.checkBet(G, 0, 'dk', 2.0, cfg)!; ok(Math.abs(fair.ev) < 0.01 && fair.tone === 'ok', 'check: near-fair price is not called poor');
+ok(X.checkBet(G, 0, 'dk', 0.5, cfg) === null, 'check: rejects a nonsense price');
+// odds formats
+E.setOddsFormat('dec'); ok(E.fAm(2.5) === '2.50', 'decimal display'); E.setOddsFormat('frac'); ok(E.fAm(2.5) === '3/2' && E.fAm(1.91) === '10/11', 'fractional display'); E.setOddsFormat('am'); ok(E.fAm(2.5) === '+150' && E.fAm(1.9091) === '-110', 'american display is the default');
 Deno.exit(fail ? 1 : 0);

@@ -109,6 +109,14 @@ const b1 = DB.bets.find(b => b.id === 'b1')!, b2 = DB.bets.find(b => b.id === 'b
 ok(Math.abs(b1.clv - (2.25 * 0.47 - 1)) < 1e-9 && b1.closing_price === 2.2, `records CLV ${(b1.clv * 100).toFixed(2)}% and closing price for the Suns bet`);
 ok(b1.status === 'won' && b2.status === 'lost' && b1.auto_settled, 'auto-settles Suns ML as won and Over 229.5 (227 total) as lost');
 
+// scorecard: a recommended pick whose game has started is graded against the closing fair line, once
+DB.picks.push({ id: 'pk-test', kind: 'ev', event_id: suns.id, sport_title: 'NBA', market: 'h2h', label: 'Suns ML', game: 'Denver Nuggets at Phoenix Suns', grade: 'B', book: 'draftkings', price: 2.25, fair_p: 0.46, ev: 0.035, commence_time: start, active: false });
+DB.fair_history.push({ id: 9e6 + 2, fkey: 'pk-test', event_id: suns.id, fair: 0.47, at: new Date(Date.now() - 3.2 * 36e5).toISOString() });
+DB.app_config[0].last_scores_at = null;
+await call('pull'); await call('pull');
+const pr = (DB.pick_results || []).filter((r: any) => r.id === 'pk-test');
+ok(pr.length === 1 && Math.abs(pr[0].clv - (2.25 * 0.47 - 1)) < 1e-9 && pr[0].beat === true, 'scorecard grades a started pick against its closing fair line exactly once');
+
 // book limits
 DB.book_limits = [{ user_id: 'u1', book: 'espnbet', status: 'closed' }];
 DB.alerts_sent = []; pushes.length = 0;

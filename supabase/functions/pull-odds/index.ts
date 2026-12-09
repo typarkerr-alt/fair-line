@@ -231,6 +231,21 @@ async function run(force: boolean) {
     await must(sb.from('bets').update(upd).eq('id', b.id));
   }
 
+  // 5b. scorecard: grade our own recommendations against the closing fair line (price is the last one we saw before the game)
+  try {
+    const recorded = new Set((await must(sb.from('pick_results').select('id').gt('commence_time', iso(now - 5 * 864e5))) as Row[]).map(r => r.id));
+    const started = await must(sb.from('picks').select('id,event_id,sport_title,market,label,game,grade,book,price,fair_p,ev,commence_time').eq('kind', 'ev').lte('commence_time', at).gt('commence_time', iso(now - 3 * 864e5)).limit(300)) as Row[];
+    const fresh: Row[] = [];
+    for (const p of started) {
+      if (recorded.has(p.id)) continue;
+      const fh = await must(sb.from('fair_history').select('fair').eq('fkey', p.id).lte('at', p.commence_time).order('at', { ascending: false }).limit(1)) as Row[];
+      if (!fh[0]) continue;
+      const closing = Number(fh[0].fair), clv = E.clvOf(Number(p.price), closing);
+      fresh.push({ ...p, closing_fair: closing, clv, beat: clv > 0, recorded_at: at });
+    }
+    await upsert('pick_results', fresh, 'id');
+  } catch (e) { notes.push('scorecard: ' + String((e as Error).message || e)); }
+
   // 6. settle finished game-line bets from scores, at most every 30 minutes
   let settled = 0;
   if (!cfg.last_scores_at || now - Date.parse(cfg.last_scores_at) > 30 * 60e3) {

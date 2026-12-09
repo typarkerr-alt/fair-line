@@ -54,7 +54,20 @@ export const isProp = m => !MAIN_MARKETS.includes(m);
 /* ---------- odds formats ---------- */
 export const toDec = a => (a > 0 ? 1 + a / 100 : 1 + 100 / -a);
 export const toAm = d => (d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)));
-export const fAm = d => { const a = toAm(d); return (a > 0 ? '+' : '') + a; };
+// Display format for odds: 'am' (American, default), 'dec' (decimal) or 'frac' (fractional). Inputs and storage stay decimal.
+let ODDS_FMT = 'am';
+export const setOddsFormat = f => { ODDS_FMT = f === 'dec' || f === 'frac' ? f : 'am'; };
+const frac = d => {
+  const x = d - 1; let best = [Math.round(x), 1], err = Infinity;
+  for (const den of [1, 2, 3, 4, 5, 6, 8, 10, 11, 13, 20]) { const n = Math.round(x * den), e = Math.abs(n / den - x); if (n > 0 && e < err - 1e-9) { err = e; best = [n, den]; } }
+  const g = (a, b) => (b ? g(b, a % b) : a), k = g(best[0], best[1]);
+  return best[0] / k + '/' + best[1] / k;
+};
+export const fAm = d => {
+  if (ODDS_FMT === 'dec') return d.toFixed(2);
+  if (ODDS_FMT === 'frac') return frac(d);
+  const a = toAm(d); return (a > 0 ? '+' : '') + a;
+};
 export const fPt = p => (p > 0 ? '+' + p : String(p));
 export const parseAm = v => { const n = parseFloat(String(v).replace(/[^\d.+-]/g, '')); return Number.isFinite(n) && Math.abs(n) >= 100 ? n : null; };
 export const short = n => String(n).split(' ').pop();

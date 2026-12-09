@@ -18,6 +18,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 .sg button{flex:0 0 auto}
+.bdg{position:absolute;top:5px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font:700 10px/16px Inter,sans-serif;text-align:center}.bdg[hidden]{display:none}.tabs a{position:relative}
+.verdict{display:grid;gap:2px;padding:14px 16px;border-radius:14px;margin-top:8px}.verdict b{font:700 24px "Inter Tight",sans-serif}.verdict span{font-size:14px}
+.verdict.good{background:var(--accb);color:var(--acci)}.verdict.ok{background:var(--bg2)}.verdict.warn{background:var(--ambb);color:var(--amb)}.verdict.bad{background:var(--redb);color:var(--red)}
 .glance{margin-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:left}.glance b{display:block;font:700 22px "Inter Tight",sans-serif}.glance span{font-size:12px;color:var(--mute)}
 .totop{position:fixed;right:14px;bottom:76px;z-index:7;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;box-shadow:0 2px 10px rgba(0,0,0,.12);opacity:0;pointer-events:none;transition:opacity .2s}.totop.on{opacity:1;pointer-events:auto}
 .gl{display:grid;gap:2px;padding:10px 16px;border-bottom:1px solid var(--line)}.gl span{font-size:13px;color:var(--mute);line-height:1.5}.about{margin-top:18px}.about a{color:var(--acci)}
@@ -180,6 +183,8 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <section class="view" id="v-picks">
   <div class="wrap">
     <div class="ph"><h1>Best bets</h1><p id="pSub"></p></div>
+    <button class="btn a" type="button" data-ckgo="1" style="width:100%;margin-top:4px">Check a bet I’m looking at</button>
+    <div id="install"></div>
     <div id="guard"></div>
     <div id="glance"></div>
     <div class="ctl"><div class="sg" id="pType" role="group" aria-label="Bet type"></div><select class="sel" id="pSport" aria-label="Sport"></select><select class="sel" id="pSort" aria-label="Sort"></select></div>
@@ -323,6 +328,7 @@ details.add summary::-webkit-details-marker{display:none}
 <section class="view" id="v-learn" hidden>
   <div class="wrap">
     <div class="ph"><h1>Learn</h1><p>How Fair Line finds good bets, and why patience pays.</p></div>
+    <div id="score"></div>
     <div class="card pad tool" style="margin-top:12px">
       <h3 style="font-size:16px">See luck vs. edge</h3>
       <p class="note" style="margin:4px 0 12px">Each grey line is one imaginary bettor making the same bet. The green line is the average. Try a bigger edge or more bets.</p>
@@ -341,8 +347,14 @@ details.add summary::-webkit-details-marker{display:none}
 
 <section class="view" id="v-tools" hidden>
   <div class="wrap">
-    <div class="ph"><h1>Tools</h1><p>Size a bet, turn a free bet into cash, or check a boost.</p></div>
-    <div class="ctl"><div class="sg" id="toolSeg" role="group" aria-label="Tool"><button type="button" data-tool="fb" aria-pressed="true">Free bet</button><button type="button" data-tool="sz" aria-pressed="false">Bet sizer</button><button type="button" data-tool="bo" aria-pressed="false">Boost</button><button type="button" data-tool="pl" aria-pressed="false">Parlay</button><button type="button" data-tool="cv" aria-pressed="false">Convert</button></div></div>
+    <div class="ph"><h1>Tools</h1><p>Check a bet, size it, convert a free bet, or price a parlay.</p></div>
+    <div class="ctl"><div class="sg" id="toolSeg" role="group" aria-label="Tool"><button type="button" data-tool="ck" aria-pressed="true">Check a bet</button><button type="button" data-tool="fb" aria-pressed="false">Free bet</button><button type="button" data-tool="sz" aria-pressed="false">Bet sizer</button><button type="button" data-tool="bo" aria-pressed="false">Boost</button><button type="button" data-tool="pl" aria-pressed="false">Parlay</button><button type="button" data-tool="cv" aria-pressed="false">Convert</button></div></div>
+    <div class="card pad tool flds" id="tool-ck">
+      <p class="note" style="margin:0 0 4px">Looking at a bet in your sportsbook app? Pick it here, enter the price you see, and we will tell you if it is worth taking.</p>
+      <div id="ckBox"><label class="f">The bet<select id="ckSel"></select></label>
+      <div class="pair"><label class="f">Sportsbook<select id="ckBook"></select></label><label class="f">Price you see<input id="ckPrice" inputmode="text" placeholder="+110"></label></div></div>
+      <div id="ckRes"></div>
+    </div>
     <div class="card pad tool" id="tool-fb">
       <p class="note" style="margin:0 0 12px">A free bet only pays winnings. Bet it on a longer price and hedge the other side with cash at another book to lock in the most money.</p>
       <div class="pair"><label class="f">Free bet at<select id="fbBook"></select></label><label class="f">Amount ($)<input id="fbAmt" inputmode="decimal" value="50"></label></div>
@@ -399,6 +411,8 @@ details.add summary::-webkit-details-marker{display:none}
   <div class="wrap">
     <div class="ph"><h1>Settings</h1><p>Data, your sportsbooks, alerts and scoring.</p></div>
     <div id="statusCard"></div>
+    <h2 class="sec">Display</h2>
+    <div class="card grp" id="dispCard"></div>
     <h2 class="sec">Play it safe</h2>
     <div class="card pad flds" id="safeCard"></div>
     <h2 class="sec">Your sportsbooks</h2>
@@ -456,7 +470,7 @@ details.add summary::-webkit-details-marker{display:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
 <nav class="tabs" id="tabs" aria-label="Sections" hidden><div class="wrap">
-  <a href="#picks" id="t-picks"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Picks</a>
+  <a href="#picks" id="t-picks"><b class="bdg" id="newBadge" hidden></b><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Picks</a>
   <a href="#board" id="t-board"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/></svg>Odds</a>
   <a href="#bets" id="t-bets"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>My bets</a>
   <a href="#learn" id="t-learn"><svg viewBox="0 0 24 24"><path d="M4 6.5c3-1.5 6-1.5 8 0 2-1.5 5-1.5 8 0V19c-3-1.5-6-1.5-8 0-2-1.5-5-1.5-8 0z"/><path d="M12 6.5V19"/></svg>Learn</a>
