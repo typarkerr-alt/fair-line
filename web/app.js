@@ -286,7 +286,7 @@ async function renderGame(id) {
   const el = $('#gameBody');
   if (!gs.length) { el.innerHTML = '<div class="ph"><h1>Game not found</h1><p>It may have started or been removed.</p></div><a class="btn g" href="#board">Back to Odds</a>'; return; }
   const ev = gs[0].event, cfg = ecfg();
-  el.innerHTML = `<a class="back" href="#board">‹ Odds</a><div class="ph"><h1>${esc(shortGame(ev.away + ' at ' + ev.home))}</h1><p>${esc(ev.sport_title)} · ${isLive(ev.commence_time) ? 'Live now' : when(ev.commence_time)} ${starBtn(ev.id)}</p></div>
+  el.innerHTML = `<a class="back" href="#board">‹ Odds</a><div class="ph"><h1>${esc(shortGame(ev.away + ' at ' + ev.home))}</h1><p>${oldPill(ev.id)}${esc(ev.sport_title)} · ${isLive(ev.commence_time) ? 'Live now' : when(ev.commence_time)} ${starBtn(ev.id)}</p></div>
     <div id="gInj"></div><div id="gChart"></div>
     ${gs.map(g => {
       const a = E.analyze(g, cfg);
@@ -342,6 +342,13 @@ function injWatch(sk, away, home) {
   const l = [...teamInj(sk, away), ...teamInj(sk, home)];
   const hard = l.filter(x => x.s !== 'Questionable'), key = l.filter(x => KEY_POS.has(x.pos));
   return { l, flag: key.length > 0 || hard.length >= 2, key, hard };
+}
+// with many sports in rotation, a game's prices can be hours old: say so
+function oldPill(eventId) {
+  const ev = ST.events.get(eventId), t = ev && Date.parse(ev.updated_at);
+  if (!t || Date.now() - t < 3 * 36e5) return '';
+  const h = Math.round((Date.now() - t) / 36e5);
+  return `<span class="pill stale" title="Prices for this game were last refreshed ${h} hours ago">Prices ${h}h old</span> `;
 }
 function injPill(p) {
   const [aw, hm] = String(p.game || '').split(' at '), w = injWatch(p.sport_key, aw, hm);
@@ -452,7 +459,7 @@ function deckCard(it, top) {
   const ev = p ? p.ev : o.ev, chance = p ? p.fair_p : o.p, conf = p ? p.conf : o.conf, stake = p ? p.stake : 0;
   return `<div class="dkc${top ? ' top' : ''}"${top ? '' : ' aria-hidden="true"'}><i class="dks s">SAVE</i><i class="dks k">SKIP</i>
     <div class="spkh"><span class="pill${p ? '' : ' stale'}">${p ? 'Beats the fair line' : 'Fair price, not a bet yet'}</span>${p ? `<span class="gp ${p.grade}">${p.grade}</span>` : ''}</div>
-    <h2>${esc(label)}</h2><div class="dkp num">${E.fAm(price)}<small>at ${esc(E.bookName(book))}</small></div><p class="meta">${esc(game)} · ${isLive(t) ? 'Live now' : when(t)}</p>
+    <h2>${esc(label)}</h2><div class="dkp num">${E.fAm(price)}<small>at ${esc(E.bookName(book))}</small></div><p class="meta">${oldPill(p ? p.event_id : g.event.id)}${esc(game)} · ${isLive(t) ? 'Live now' : when(t)}</p>
     <div class="kv"><div><b class="${ev >= 0 ? 'pos' : ''}">${fP(ev)}</b><span>Edge</span></div><div><b>${pc(chance, 1)}</b><span>Win chance</span></div><div><b>${pc(conf)}</b><span>Confidence</span></div>${p ? `<div><b>${usd(stake)}</b><span>Suggested bet</span></div>` : ''}</div>
     ${p && injPill(p) ? `<p class="note" style="margin:0"><b>Injury news:</b> ${esc(injWatch(p.sport_key, ...String(p.game).split(' at ')).l.slice(0, 3).map(x => x.n + ' (' + x.s + ')').join(', '))}. Check the price before you bet.</p>` : ''}
     <p class="why">${p ? esc(whyText(p)) : 'The book is paying about what the bet is worth. Nothing to gain yet, but worth a look if the price moves.'}</p>
@@ -529,7 +536,7 @@ function renderPicks() {
   const T = PL[0];
   $('#top').innerHTML = T ? `<div class="tk"><div class="tkh"><span>Top pick</span><span>${starBtn(T.event_id)} <span class="gp ${T.grade}" aria-label="Grade ${T.grade}">${T.grade}</span></span></div>
     <h2>${esc(T.label)} <span class="num">${E.fAm(T.price)}</span></h2>
-    <p class="meta">${injPill(T)}${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
+    <p class="meta">${oldPill(T.event_id)}${injPill(T)}${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
     <div class="tkn"><div><b class="a">${fP(T.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(T.fair_p, 1)}</b><span>Real win chance</span></div><div><b>${pc(T.conf)}</b><span>Confidence</span></div><div><b>${usd(T.stake)}</b><span>Suggested bet</span></div></div>
     <div class="tka"><a class="btn a"${href(T.link)}>Bet ${usd(T.stake)} at ${esc(E.bookName(T.book))} ${ext}</a><button class="btn g" type="button" data-log="0">Log</button></div>
     <p class="why">${esc(whyText(T))}</p></div><div class="card pad evcard"><h3>Why this is a good bet</h3>${evBlock(T)}</div>`
@@ -547,7 +554,7 @@ function renderPicks() {
   $('#plist').innerHTML = PL.slice(1, 80).map((p, j) => {
     const i = j + 1, open = UI.open.has(p.id);
     return `<div class="row"><div class="rm"><span class="gp ${p.grade}" aria-label="Grade ${p.grade}">${p.grade}</span>
-      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${newPill(p)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
+      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${newPill(p)}${oldPill(p.event_id)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
       <a class="pb"${href(p.link)} aria-label="Bet at ${esc(E.bookName(p.book))}"><b>${E.fAm(p.price)}</b><small>${esc(E.bookAbbr(p.book))}</small></a></div>
       ${open ? `<div class="rd"><div class="kv"><div><b class="pos">${fP(p.ev)}</b><span>Edge</span></div><div><b>${pc(p.fair_p, 1)}</b><span>Win chance</span></div><div><b>${pc(p.conf)}</b><span>Confidence</span></div><div><b>${usd(p.stake)}</b><span>Suggested bet</span></div></div>
       ${evBlock(p)}<div class="spark" data-i="${i}"><svg></svg></div>
@@ -622,7 +629,7 @@ function renderBoard() {
     const a = E.analyze(g, cfg), ev = g.event;
     const outs = a.outs.map(o => { if (o.win) n++; return `<div class="out"><div class="o1"><b>${esc(o.label)}</b><span>${pc(o.fair, 1)} real chance · fair ${E.fAm(1 / o.fair)}</span><i class="pbar"><i style="width:${pc(o.fair, 1)}"></i></i></div>${priceBtn(o)}${evCell(o)}</div>`; }).join('');
     const hold = a.sum === null ? '' : ` · best-price margin ${a.sum < 1 ? '<b class="pos">' + fP(a.sum - 1, 2) + '</b>' : pc(a.sum - 1, 1)}`;
-    return `<article class="card game"><header class="gh"><div><h3>${starBtn(ev.id)} ${esc(ev.away)} <span class="mute">@</span> ${esc(ev.home)}</h3><p>${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
+    return `<article class="card game"><header class="gh"><div><h3>${starBtn(ev.id)} ${esc(ev.away)} <span class="mute">@</span> ${esc(ev.home)}</h3><p>${oldPill(ev.id)}${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
   }).join('') || '<p class="empty">No games match. Try clearing the search or switching sport.</p>';
   $('#bSub').textContent = `${gs.length} game${gs.length === 1 ? '' : 's'} · ${n} price${n === 1 ? '' : 's'} worth betting, highlighted green`;
   $('#bNote').textContent = 'Tap a price to open that sportsbook.';
