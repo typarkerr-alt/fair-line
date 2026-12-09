@@ -58,6 +58,7 @@ async function loadLive() {
     q(sb.from('linked_accounts').select('*')),
     q(sb.from('pull_log').select('*').order('at', { ascending: false }).limit(1)),
   ]);
+  try { ST.waitlisted = (await q(sb.from('live_waitlist').select('user_id').eq('user_id', uid))).length > 0; } catch (_) { ST.waitlisted = false; }
   if (!us.length) { await q(sb.from('user_settings').upsert({ user_id: uid })); }
   ST.user = session.user;
   ST.cfg = { ...DEFAULT_USER, ...(us[0] || {}) };
@@ -154,7 +155,7 @@ function renderSrc() {
   if (!ST.pull) { c.innerHTML = dot(true) + 'Waiting for odds'; return; }
   const m = (Date.now() - Date.parse(ST.pull.at)) / 6e4;
   const warn = ST.app.paused || m > (ST.local ? 15 : Math.max(15, ST.app.poll_minutes_far * 1.5));
-  c.innerHTML = dot(warn) + (ST.app.paused && !DEMO ? 'Paused' : (ST.local ? 'Pasted ' : 'Live · ') + ago(ST.pull.at));
+  c.innerHTML = dot(warn) + (ST.app.paused && !DEMO ? 'Paused' : (ST.local ? 'Pasted ' : 'Updated ') + ago(ST.pull.at));
 }
 
 /* ---------- picks ---------- */
@@ -172,7 +173,15 @@ function sortPicks(a) {
   const f = { best: (x, y) => y.score - x.score, edge: (x, y) => y.ev - x.ev, conf: (x, y) => y.conf - x.conf, soon: (x, y) => Date.parse(x.commence_time) - Date.parse(y.commence_time) }[UI.sort] || (() => 0);
   return a.slice().sort(f);
 }
+function renderGlance() {
+  if (!ST.pull && !ST.events.size) { $('#glance').innerHTML = ''; return; }
+  const soon = [...ST.events.values()].filter(e => { const t = Date.parse(e.commence_time); return t > Date.now() && t < Date.now() + 36e5 * 24; }).length;
+  const age = ST.pull ? Math.round((Date.now() - Date.parse(ST.pull.at)) / 6e4) : null;
+  const fresh = age === null ? '' : age < 90 ? 'Prices are recent.' : 'Prices are a few hours old. Always confirm at the sportsbook.';
+  $('#glance').innerHTML = `<div class="card pad glance"><div><b>${soon}</b><span>games in the next 24 hours</span></div><div><b>${ST.picks.length}</b><span>bets beat the fair line</span></div><div><b>${age === null ? '—' : age < 60 ? age + 'm' : Math.round(age / 60) + 'h'}</b><span>since last update</span></div></div><p class="note" style="margin:6px 4px 0">${esc(fresh)} <a href="#setup" style="color:var(--acci)">Want live prices?</a></p>`;
+}
 function renderPicks() {
+  renderGlance();
   renderGuard();
   const brk = onBreak(), scan = UI.type === 'mid' || UI.type === 'low';
   for (const id of ['#top', '#arbs', '#pHead', '#plist']) $(id).hidden = scan || brk;
@@ -278,14 +287,15 @@ function renderBoard() {
   if (bk) return renderBooks();
   if (props) return renderProps();
   const cfg = ecfg();
-  const gs = ST.groups.filter(g => g.market === UI.mkt && inSport(g)).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time));
+  const qs = ($('#bSearch').value || '').trim().toLowerCase();
+  const gs = ST.groups.filter(g => g.market === UI.mkt && inSport(g) && (!qs || (g.event.home + ' ' + g.event.away).toLowerCase().includes(qs))).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time));
   let n = 0;
   $('#games').innerHTML = gs.map(g => {
     const a = E.analyze(g, cfg), ev = g.event;
     const outs = a.outs.map(o => { if (o.win) n++; return `<div class="out"><div class="o1"><b>${esc(o.label)}</b><span>${pc(o.fair, 1)} real chance · fair ${E.fAm(1 / o.fair)}</span><i class="pbar"><i style="width:${pc(o.fair, 1)}"></i></i></div>${priceBtn(o)}${evCell(o)}</div>`; }).join('');
     const hold = a.sum === null ? '' : ` · best-price margin ${a.sum < 1 ? '<b class="pos">' + fP(a.sum - 1, 2) + '</b>' : pc(a.sum - 1, 1)}`;
     return `<article class="card game"><header class="gh"><div><h3>${starBtn(ev.id)} ${esc(ev.away)} <span class="mute">@</span> ${esc(ev.home)}</h3><p>${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details></article>`;
-  }).join('') || '<p class="empty">No games for this filter yet.</p>';
+  }).join('') || '<p class="empty">No games match. Try clearing the search or switching sport.</p>';
   $('#bSub').textContent = `${gs.length} game${gs.length === 1 ? '' : 's'} · ${n} price${n === 1 ? '' : 's'} worth betting, highlighted green`;
   $('#bNote').textContent = 'Tap a price to open that sportsbook.';
 }
@@ -431,7 +441,10 @@ function renderSetup() {
       ${ST.local ? '<button class="btn g" type="button" id="lkClear">Back to sample odds</button>' : ''}</div>`;
   } else {
     const p = ST.pull;
-    html += `<h2 class="sec" style="margin-top:8px">Account</h2><div class="card grp"><div class="li"><span>${esc(ST.user.email)}<small>${ST.isAdmin ? 'Admin' : 'Member'}</small></span><button class="btn sm g" type="button" id="signOut">Sign out</button></div></div>
+    html += `<h2 class="sec" style="margin-top:8px">Fair Line Live</h2>${liveCard()}
+    <h2 class="sec">Account</h2><div class="card grp"><div class="li"><span>${esc(ST.user.email)}<small>${ST.isAdmin ? 'Admin' : 'Free account'}</small></span><button class="btn sm g" type="button" id="signOut">Sign out</button></div>
+      <div class="li"><span>Download my data<small>Everything we store about you, as a file</small></span><button class="btn sm g" type="button" id="exportMe">Download</button></div>
+      ${ST.isAdmin ? '' : `<details class="li" style="display:block"><summary style="cursor:pointer;color:var(--red);font-weight:600">Delete my account</summary><p class="note" style="margin:8px 0">This permanently deletes your account, bets and settings. It cannot be undone. Type DELETE to confirm.</p><div style="display:flex;gap:8px"><input id="delConfirm" autocomplete="off" placeholder="DELETE" style="flex:1"><button class="btn sm g" type="button" id="delMe" style="color:var(--red)">Delete</button></div></details>`}</div>
     <h2 class="sec">Linked sportsbooks</h2><div class="card grp">${ST.linked.map(a => `<div class="li"><span>${esc(a.book_name || E.bookName(a.book))}<small>${a.verified === false ? 'Needs you to sign in again' : 'Syncing'}${a.synced_at ? ' · ' + esc(ago(a.synced_at)) : ''}${a.balance != null ? ' · balance ' + usd(+a.balance, 2) : ''}</small></span><span class="pill ${a.verified === false ? 'stale' : 'prop'}">${a.verified === false ? 'Fix' : 'Linked'}</span></div>`).join('')}
       <div class="li"><span>${ST.ssEnabled ? 'Link a sportsbook<small>Sign in on the secure SharpSports page. Fair Line never sees your password.</small>' : `Linking is coming soon<small>${ST.isAdmin ? 'Add your SharpSports keys to switch this on.' : 'The app owner is switching this on.'}</small>`}</span><span style="display:flex;gap:6px">${ST.ssEnabled ? `${ST.linked.length ? '<button class="btn sm g" type="button" id="ssSync">Sync</button>' : ''}<button class="btn sm a" type="button" id="ssLink">Link</button>` : ''}</span></div></div>
     <h2 class="sec">Phone alerts</h2><div class="card grp">
@@ -440,7 +453,6 @@ function renderSetup() {
       <label class="li"><span>Sure-profit bets</span><input type="checkbox" class="sw2" data-k="alert_arbs" data-b="1"${c.alert_arbs ? ' checked' : ''}></label>
       <label class="li"><span>Stale lines<small>Grade B or better</small></span><input type="checkbox" class="sw2" data-k="alert_stale" data-b="1"${c.alert_stale ? ' checked' : ''}></label>
       <div class="li"><span>Test it</span><button class="btn sm g" type="button" id="testAlert">Send test alert</button></div></div>`;
-    if (!ST.isAdmin) html += `<div class="card grp"><div class="li"><span>Subscription<small>$5/month</small></span><button class="btn sm g" type="button" id="manageSub">Manage</button></div></div>`;
     if (ST.isAdmin) html += `<h2 class="sec">Data (admin)</h2><div class="card"><div class="stats"><div><b>${p ? esc(ago(p.at)) : '—'}</b><span>Last pull</span></div><div><b>${p && p.credits_remaining != null ? Number(p.credits_remaining).toLocaleString() : '—'}</b><span>Credits left</span></div><div><b>${p ? p.events : '—'}</b><span>Games</span></div><div><b>${p ? p.picks : '—'}</b><span>Market picks</span></div></div>${p && p.note ? `<p class="note" style="margin:0 16px 12px">Note: ${esc(p.note)}</p>` : ''}<div class="btns"><button class="btn sm a" type="button" id="pullNow">Pull now</button><button class="btn sm g" type="button" id="pauseBtn">${A.paused ? 'Resume refresh' : 'Pause refresh'}</button></div></div>`;
   }
   $('#statusCard').innerHTML = html;
@@ -483,13 +495,22 @@ function loadPasted(txt) {
 
 /* ---------- routing and events ---------- */
 const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup'];
+let LASTV = 'picks';
 function route() {
   const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'picks';
   for (const x of VIEWS) { $('#v-' + x).hidden = x !== v; const t = $('#t-' + x); if (t) t.setAttribute('aria-current', x === v ? 'page' : 'false'); }
   $('#gear').setAttribute('aria-current', v === 'setup' ? 'page' : 'false');
   if (v === 'bets') requestAnimationFrame(drawChart);
   if (v === 'learn') requestAnimationFrame(renderLearn);
+  if (v !== 'setup') LASTV = v;
   window.scrollTo(0, 0);
+}
+
+/* ---------- Fair Line Live (paid upgrade, coming) ---------- */
+function liveCard() {
+  return `<div class="card pad flds"><p style="margin:0"><b>Fair Line is free.</b> Prices refresh a few times a day.</p>
+    <p class="note" style="margin:0">Live adds minute-by-minute prices, player props, stale-line alerts and sharper books like Pinnacle and Circa. It is a paid upgrade, coming soon. Join the list and we will tell you when it opens.</p>
+    ${ST.waitlisted ? '<div class="gcard" style="margin:0;background:var(--accb)">You’re on the list. We’ll email you.</div>' : '<button class="btn a" type="button" id="joinLive">Notify me about Live</button>'}</div>`;
 }
 
 /* ---------- starred games ---------- */
@@ -607,6 +628,7 @@ function downloadCSV() {
 let SIM = { edge: 3, odds: '+100', n: 200, stake: 25 };
 function renderLearn() {
   $('#lessons').innerHTML = L.lessonsHTML();
+  $('#glossary').innerHTML = L.glossaryHTML();
   const s = L.runSim(SIM);
   L.drawSim($('#simSvg'), s, SIM.n);
   $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
@@ -648,6 +670,9 @@ document.addEventListener('click', async ev => {
   else if (t.id === 'ssLink') { try { const r = await callFn('sportsbooks', 'link', { redirectUrl: location.href.split('#')[0] + '#setup' }); if (r && r.url) location.href = r.url; } catch (e) { toast(e.message); } }
   else if (t.id === 'ssSync') { t.disabled = true; try { const r = await callFn('sportsbooks', 'sync'); if (r) toast(`Synced: ${r.added} new, ${r.updated} updated`); await refresh(); } catch (e) { toast(e.message); } t.disabled = false; }
   else if (t.id === 'lkClear') { ST.local = null; ls.set('fl-local-feed', null); refresh(); }
+  else if (t.id === 'joinLive') { if (DEMO) return toast('Create an account to join'); try { await q(sb.from('live_waitlist').upsert({ user_id: session.user.id, email: session.user.email })); ST.waitlisted = true; renderSetup(); toast('You’re on the list'); } catch (e) { toast('Could not join: ' + e.message); } }
+  else if (t.id === 'exportMe') { try { const r = await callFn('account', 'export'); if (r) { const u = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = 'fair-line-my-data.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); } } catch (e) { toast('Failed: ' + e.message); } }
+  else if (t.id === 'delMe') { if ($('#delConfirm').value.trim() !== 'DELETE') return toast('Type DELETE to confirm'); try { await callFn('account', 'delete', { confirm: 'DELETE' }); await sb.auth.signOut(); toast('Account deleted'); setTimeout(() => location.reload(), 800); } catch (e) { toast('Failed: ' + e.message); } }
   else if (t.id === 'signOut') { await sb.auth.signOut(); location.reload(); }
 });
 $('#v-setup').addEventListener('change', ev => {
@@ -743,3 +768,8 @@ $('#plStake').addEventListener('input', renderParlay);
 $('#cvIn').addEventListener('input', renderConvert);
 $('#safeCard').addEventListener('input', e => { if (e.target.id === 'limIn') { ls.set('fl-limit', Math.max(0, +e.target.value || 0)); renderGuard(); } });
 if (!ls.get('fl-onb', 0)) setTimeout(openTour, 600);
+
+$('#bSearch').addEventListener('input', renderBoard);
+$('#gear').addEventListener('click', e => { if (location.hash === '#setup') { e.preventDefault(); location.hash = '#' + LASTV; } });
+addEventListener('scroll', () => { $('#toTop').classList.toggle('on', scrollY > 700); }, { passive: true });
+$('#toTop').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));

@@ -15,6 +15,28 @@ export const LESSONS = [
   ['What Fair Line cannot do', 'It does not predict who wins, it cannot place bets for you, and prices change in minutes, so always confirm the price at the sportsbook. Sportsbooks may limit winning accounts. Bet only what you can afford to lose.'],
 ];
 
+export const GLOSSARY = [
+  ['Moneyline', 'A bet on who wins the game, with no point spread.'],
+  ['Spread', 'The winner is judged after giving one team a head start in points. Betting −3.5 means your team must win by 4 or more.'],
+  ['Total (over/under)', 'A bet on whether the two teams’ combined score finishes above or below a number.'],
+  ['Prop', 'A bet on one player or event inside a game, like a player’s points total.'],
+  ['American odds', '+150 means a $100 bet wins $150. −150 means you must bet $150 to win $100.'],
+  ['Implied probability', 'The win chance an odds price needs to break even. −110 needs 52.4%.'],
+  ['Vig / margin / hold', 'The sportsbook’s built-in cut. It is why two even sides each pay a little less than fair.'],
+  ['Fair line', 'The odds with the margin removed, blended across books and weighted toward the sharpest.'],
+  ['Sharp book', 'A sportsbook that takes big bets from winning players, so its prices are hard to beat and close to the truth.'],
+  ['+EV (positive expected value)', 'A bet whose price beats its true chance, so it earns money on average over many bets.'],
+  ['Kelly', 'A formula for how much to bet when you have an edge. Fair Line uses a quarter of it to stay safe.'],
+  ['CLV (closing line value)', 'Whether you got a better price than the final one before the game. Beating it often is the best sign of a real edge.'],
+  ['Arbitrage', 'Betting both sides at different books so you win a little no matter what. Rare, and books often limit people who do it.'],
+  ['Middle', 'Two bets on different numbers that can both win if the result lands between them.'],
+  ['Parlay', 'Several bets tied together. All must win to get paid. The margin stacks up, so parlays are usually poor value.'],
+  ['Push', 'A tie with the number, where your stake is returned.'],
+];
+export function glossaryHTML() {
+  return GLOSSARY.map(([t, b]) => `<div class="gl"><b>${esc(t)}</b><span>${esc(b)}</span></div>`).join('');
+}
+
 export function lessonsHTML() {
   return LESSONS.map(([t, b], i) => `<details class="card lesson"${i === 0 ? ' open' : ''}><summary>${esc(t)}</summary><p>${esc(b)}</p></details>`).join('');
 }
