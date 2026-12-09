@@ -106,3 +106,10 @@ Without `web/config.js` filled in, the app runs on demo data. In that mode you c
 
 ---
 Sportsbooks often limit accounts that win consistently. Bet only money you can afford to lose. Gambling problem? Call 1-800-GAMBLER.
+
+## Billing ($5/month, 30-day free trial)
+
+1. In Stripe, create a product "Fair Line" with a recurring price of $5/month; copy the price id.
+2. Add a webhook endpoint `https://<project-ref>.supabase.co/functions/v1/billing?action=webhook` for `checkout.session.completed` and `customer.subscription.*`; copy its signing secret.
+3. `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_PRICE_ID=... STRIPE_WEBHOOK_SECRET=...` then `supabase functions deploy billing --no-verify-jwt`.
+4. Run `supabase/migrations/003_billing.sql`. Members need a trial or active plan to read the odds; admins always have access.

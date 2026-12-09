@@ -86,6 +86,16 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
   <div class="right"><span class="stat" id="src"><i class="dot"></i>Loading</span><a class="ib" href="#setup" aria-label="Settings" id="gear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
 </div></header>
 
+<section id="paywall" class="wrap" hidden>
+  <div class="card pad flds" style="max-width:400px;margin:48px auto">
+    <h1 style="font-size:26px">Fair Line</h1>
+    <p style="margin:0;font-size:17px"><b>$5 / month</b> after a <b>free 30-day trial</b>.</p>
+    <p class="note" style="margin:0">Live best prices, +EV picks, line-movement alerts and bet tracking. Cancel anytime in one tap, and you aren't charged during the trial.</p>
+    <button class="btn" type="button" id="startTrial">Start free trial</button>
+    <button class="btn g" type="button" id="paySignOut">Sign out</button>
+    <p class="note" id="payMsg" role="status" style="margin:0"></p>
+  </div>
+</section>
 <section id="login" class="wrap" hidden>
   <div class="card pad flds" style="max-width:400px;margin:48px auto">
     <h1 style="font-size:26px">Sign in</h1>

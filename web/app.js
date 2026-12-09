@@ -411,6 +411,7 @@ function renderSetup() {
       <label class="li"><span>Sure-profit bets</span><input type="checkbox" class="sw2" data-k="alert_arbs" data-b="1"${c.alert_arbs ? ' checked' : ''}></label>
       <label class="li"><span>Stale lines<small>Grade B or better</small></span><input type="checkbox" class="sw2" data-k="alert_stale" data-b="1"${c.alert_stale ? ' checked' : ''}></label>
       <div class="li"><span>Test it</span><button class="btn sm g" type="button" id="testAlert">Send test alert</button></div></div>`;
+    if (!ST.isAdmin) html += `<div class="card grp"><div class="li"><span>Subscription<small>$5/month</small></span><button class="btn sm g" type="button" id="manageSub">Manage</button></div></div>`;
     if (ST.isAdmin) html += `<h2 class="sec">Data (admin)</h2><div class="card"><div class="stats"><div><b>${p ? esc(ago(p.at)) : '—'}</b><span>Last pull</span></div><div><b>${p && p.credits_remaining != null ? Number(p.credits_remaining).toLocaleString() : '—'}</b><span>Credits left</span></div><div><b>${p ? p.events : '—'}</b><span>Games</span></div><div><b>${p ? p.picks : '—'}</b><span>Market picks</span></div></div>${p && p.note ? `<p class="note" style="margin:0 16px 12px">Note: ${esc(p.note)}</p>` : ''}<div class="btns"><button class="btn sm a" type="button" id="pullNow">Pull now</button><button class="btn sm g" type="button" id="pauseBtn">${A.paused ? 'Resume refresh' : 'Pause refresh'}</button></div></div>`;
   }
   $('#statusCard').innerHTML = html;
@@ -484,6 +485,7 @@ document.addEventListener('click', async ev => {
   else if (d.sharp) saveCfg({ sharp_books: t.checked ? [...new Set([...ST.app.sharp_books, d.sharp])] : ST.app.sharp_books.filter(b => b !== d.sharp) });
   else if (d.sportk) saveCfg({ sports: t.checked ? [...new Set([...ST.app.sports, d.sportk])] : ST.app.sports.filter(b => b !== d.sportk) });
   else if (t.id === 'pullNow') { t.disabled = true; t.textContent = 'Pulling…'; try { const r = await callFn('pull-odds', 'pull'); if (r) toast(`Pulled ${r.events} games, used ${r.credits_used} credits`); await refresh(); } catch (e) { toast('Pull failed: ' + e.message); t.disabled = false; t.textContent = 'Pull now'; } }
+  else if (t.id === 'manageSub') { try { const r = await callFn('billing', 'portal', { returnUrl: location.href }); if (r) location.href = r.url; } catch (e) { toast(e.message); } }
   else if (t.id === 'testAlert') { try { const r = await callFn('pull-odds', 'test-alert'); if (r) toast(r.sent ? 'Sent. Check your phone.' : r.reason); } catch (e) { toast('Failed: ' + e.message); } }
   else if (t.id === 'pauseBtn') saveCfg({ paused: !ST.app.paused });
   else if (t.id === 'ssLink') { try { const r = await callFn('sportsbooks', 'link', { redirectUrl: location.href.split('#')[0] + '#setup' }); if (r && r.url) location.href = r.url; } catch (e) { toast(e.message); } }
@@ -547,8 +549,21 @@ async function start() {
     session = data.session; boot();
   });
 }
+async function hasAccess() {
+  const { data, error } = await sb.rpc('has_access');
+  if (error) return true; // billing not installed yet: don't lock anyone out
+  return !!data;
+}
 async function boot() {
   $('#login').hidden = true;
+  const params = new URLSearchParams(location.search);
+  if (params.get('billing') === 'ok') { for (let i = 0; i < 8 && !(await hasAccess()); i++) await new Promise(r => setTimeout(r, 1500)); history.replaceState(null, '', location.pathname); }
+  if (!(await hasAccess())) {
+    $('#paywall').hidden = false; $('#app').hidden = true; $('#tabs').hidden = true;
+    $('#startTrial').onclick = async () => { $('#startTrial').disabled = true; $('#payMsg').textContent = 'Opening secure checkout…'; try { const r = await callFn('billing', 'checkout', { returnUrl: location.origin + location.pathname }); location.href = r.url; } catch (e) { $('#payMsg').textContent = e.message; $('#startTrial').disabled = false; } };
+    $('#paySignOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    return;
+  }
   callFn('sportsbooks', 'status').then(r => { ST.ssEnabled = !!(r && r.enabled); renderSetup(); }).catch(() => {});
   await refresh(); showApp();
   let tmr = null; const soon = () => { clearTimeout(tmr); tmr = setTimeout(refresh, 1500); };
