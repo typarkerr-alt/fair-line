@@ -179,7 +179,10 @@ function renderPicks() {
   $('#scan').hidden = !scan || brk;
   if (!sportsInData().includes(UI.sport)) UI.sport = 'All';
   $('#pSport').innerHTML = sportOpts();
-  $('#pType').innerHTML = seg([['all', 'All'], ['lines', 'Games'], ['props', 'Props'], ['stale', 'Stale'], ['mid', 'Middles'], ['low', 'Low hold']], UI.type, 'type');
+  const hasProps = ST.picks.some(p => E.isProp(p.market)) || ST.groups.some(g => E.isProp(g.market)), hasStale = ST.picks.some(p => p.stale);
+  const types = [['all', 'All'], ['lines', 'Games'], hasProps && ['props', 'Props'], hasStale && ['stale', 'Stale'], ['mid', 'Middles'], ['low', 'Low hold']].filter(Boolean);
+  if (!types.some(t => t[0] === UI.type)) UI.type = 'all';
+  $('#pType').innerHTML = seg(types, UI.type, 'type');
   PL = ST.picks.filter(p => inSport(p) && (UI.type === 'all' || (UI.type === 'props' ? E.isProp(p.market) : UI.type === 'lines' ? !E.isProp(p.market) : p.stale)));
   PL = sortPicks(PL);
   if (brk) { $('#top').hidden = false; $('#top').innerHTML = `<div class="gcard stop"><b>You’re on a break.</b> Picks are hidden until ${new Date(brkUntil()).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Taking space is a good call.<br><button class="btn g sm" type="button" data-brk="end" style="margin-top:8px">End break early</button></div>`; $('#pSub').textContent = 'On a break'; return; }
@@ -267,7 +270,9 @@ const priceBtn = o => (o.best ? `<a class="pb${o.win ? '' : ' n'}"${href(o.best.
 const evCell = o => `<span class="evc ${o.best ? (o.win ? 'pos' : o.ev < 0 ? 'neg' : '') : ''}">${o.best ? fP(o.ev) : ''}</span>`;
 function renderBoard() {
   $('#bSport').innerHTML = sportOpts();
-  $('#bMkt').innerHTML = seg(MK, UI.mkt, 'mkt');
+  const hasP = ST.groups.some(g => E.isProp(g.market));
+  if (!hasP && UI.mkt === 'props') UI.mkt = 'h2h';
+  $('#bMkt').innerHTML = seg(MK.filter(m => m[0] !== 'props' || hasP), UI.mkt, 'mkt');
   const props = UI.mkt === 'props', bk = UI.mkt === 'books';
   $('#boardWrap').hidden = props || bk; $('#propsWrap').hidden = !props; $('#booksWrap').hidden = !bk;
   if (bk) return renderBooks();
