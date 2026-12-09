@@ -1,5 +1,7 @@
 import * as E from './engine.js';
 import CONFIG from './config.js';
+import * as I from './insights.js';
+import * as L from './learn.js';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -24,7 +26,7 @@ const SPORTS = [['basketball_nba', 'NBA'], ['americanfootball_nfl', 'NFL'], ['ic
 const SHARP_BOOKS = ['pinnacle', 'circasports', 'novig', 'prophetx', 'lowvig', 'betonlineag'];
 
 const ST = { user: null, isAdmin: false, cfg: { ...DEFAULT_USER }, app: { ...DEFAULT_APP }, limits: {}, events: new Map(), quotes: [], groups: [], picks: [], arbs: [], server: new Map(), bets: [], linked: [], pull: null, hist: new Map(), ssEnabled: false, local: null, sampleBets: null };
-const UI = { sport: 'All', type: 'all', mkt: 'h2h', propGame: '', propMkt: 'all', fbBook: '', fbAmt: 50, tool: 'fb', open: new Set() };
+const UI = { sort: 'best', sport: 'All', type: 'all', mkt: 'h2h', propGame: '', propMkt: 'all', fbBook: '', fbAmt: 50, tool: 'fb', open: new Set() };
 let sb = null, session = null, demo = null;
 
 /* ---------- data ---------- */
@@ -158,11 +160,22 @@ function whyText(p) {
   const ref = ST.cfg.weighting === 'pin' ? 'Pinnacle' : `${p.books - 1} other books${ST.cfg.weighting === 'sharp' ? ', sharp books weighted up' : ''}`;
   return `Fair chance ${pc(p.fair_p, 1)} from ${ref}. ${E.bookName(p.book)} pays ${E.fAm(p.price)}, which implies only ${pc(1 / p.price, 1)}.${p.stale ? ` The fair line moved ${(p.move * 100).toFixed(1)} points since ${E.bookName(p.book)} last changed this price ${ago(p.changed)}, so grab it before it moves.` : ''}`;
 }
+function evBlock(p) {
+  let e = null; try { e = I.evidence(p, ST.groups, ecfg()); } catch (_) {}
+  return `<div class="why2">${I.whyHTML(p, e)}</div>${e ? I.evidenceHTML(e, p, ST.pull && ST.pull.at) : ''}<button class="btn g sm" type="button" data-share="${esc(p.id)}">Copy to share</button>`;
+}
+const SORTS = { best: 'Best overall', edge: 'Biggest edge', conf: 'Most confident', soon: 'Starting soonest' };
+function sortPicks(a) {
+  const f = { best: (x, y) => y.score - x.score, edge: (x, y) => y.ev - x.ev, conf: (x, y) => y.conf - x.conf, soon: (x, y) => Date.parse(x.commence_time) - Date.parse(y.commence_time) }[UI.sort] || (() => 0);
+  return a.slice().sort(f);
+}
 function renderPicks() {
   if (!sportsInData().includes(UI.sport)) UI.sport = 'All';
   $('#pSport').innerHTML = sportOpts();
   $('#pType').innerHTML = seg([['all', 'All'], ['lines', 'Games'], ['props', 'Props'], ['stale', 'Stale']], UI.type, 'type');
   PL = ST.picks.filter(p => inSport(p) && (UI.type === 'all' || (UI.type === 'props' ? E.isProp(p.market) : UI.type === 'lines' ? !E.isProp(p.market) : p.stale)));
+  PL = sortPicks(PL);
+  $('#pSort').innerHTML = Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${k === UI.sort ? ' selected' : ''}>${v}</option>`).join('');
   const nA = PL.filter(p => p.grade === 'A').length;
   $('#pSub').textContent = PL.length ? `${PL.length} bet${PL.length === 1 ? '' : 's'} beat the fair line${nA ? `, ${nA} rated A` : ''}` : 'Nothing beats the fair line right now';
   const T = PL[0];
@@ -171,7 +184,7 @@ function renderPicks() {
     <p class="meta">${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
     <div class="tkn"><div><b class="a">${fP(T.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(T.fair_p, 1)}</b><span>Real win chance</span></div><div><b>${pc(T.conf)}</b><span>Confidence</span></div><div><b>${usd(T.stake)}</b><span>Suggested bet</span></div></div>
     <div class="tka"><a class="btn a"${href(T.link)}>Bet ${usd(T.stake)} at ${esc(E.bookName(T.book))} ${ext}</a><button class="btn g" type="button" data-log="0">Log</button></div>
-    <p class="why">${esc(whyText(T))}</p></div>`
+    <p class="why">${esc(whyText(T))}</p></div><div class="card pad evcard"><h3>Why this is a good bet</h3>${evBlock(T)}</div>`
     : `<div class="card pad" style="margin-top:14px;text-align:center"><h3 style="font-size:18px">No bet clears the bar</h3><p class="note" style="margin:6px auto 0;max-width:46ch">Most lines are fair most of the time. ${DEMO && !ST.local ? '' : "You'll get an alert the moment one shows up."}</p></div>`;
   const arbs = ST.arbs.filter(inSport);
   $('#arbs').innerHTML = arbs.map(a => {
@@ -189,7 +202,7 @@ function renderPicks() {
       <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
       <a class="pb"${href(p.link)} aria-label="Bet at ${esc(E.bookName(p.book))}"><b>${E.fAm(p.price)}</b><small>${esc(E.bookAbbr(p.book))}</small></a></div>
       ${open ? `<div class="rd"><div class="kv"><div><b class="pos">${fP(p.ev)}</b><span>Edge</span></div><div><b>${pc(p.fair_p, 1)}</b><span>Win chance</span></div><div><b>${pc(p.conf)}</b><span>Confidence</span></div><div><b>${usd(p.stake)}</b><span>Suggested bet</span></div></div>
-      <p class="why">${esc(whyText(p))}</p><div class="spark" data-i="${i}"><svg></svg></div>
+      ${evBlock(p)}<div class="spark" data-i="${i}"><svg></svg></div>
       <div class="tka" style="display:flex;gap:8px"><a class="btn a" style="flex:1"${href(p.link)}>Bet at ${esc(E.bookName(p.book))} ${ext}</a><button class="btn g" type="button" data-log="${i}">Log</button></div></div>` : ''}</div>`;
   }).join('');
   for (const s of document.querySelectorAll('#plist .spark')) drawMovement(s);
@@ -453,20 +466,30 @@ function loadPasted(txt) {
 }
 
 /* ---------- routing and events ---------- */
-const VIEWS = ['picks', 'board', 'bets', 'tools', 'setup'];
+const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup'];
 function route() {
   const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'picks';
   for (const x of VIEWS) { $('#v-' + x).hidden = x !== v; const t = $('#t-' + x); if (t) t.setAttribute('aria-current', x === v ? 'page' : 'false'); }
   $('#gear').setAttribute('aria-current', v === 'setup' ? 'page' : 'false');
   if (v === 'bets') requestAnimationFrame(drawChart);
+  if (v === 'learn') requestAnimationFrame(renderLearn);
   window.scrollTo(0, 0);
 }
-function renderAll() { renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderSetup(); }
+let SIM = { edge: 3, odds: '+100', n: 200, stake: 25 };
+function renderLearn() {
+  $('#lessons').innerHTML = L.lessonsHTML();
+  const s = L.runSim(SIM);
+  L.drawSim($('#simSvg'), s, SIM.n);
+  $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
+}
+function renderAll() { renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
 
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,input[type=checkbox]'); if (!t) return;
   const d = t.dataset;
   if (d.type) { UI.type = d.type; renderPicks(); }
+  else if (d.share) { const p = ST.picks.find(x => x.id === d.share); if (p) { const tx = I.shareText(p); try { await navigator.clipboard.writeText(tx); t.textContent = 'Copied'; } catch (_) { t.textContent = 'Copy failed'; } } }
+  else if (d.simrun) renderLearn();
   else if (d.open) { UI.open.has(d.open) ? UI.open.delete(d.open) : UI.open.add(d.open); renderPicks(); }
   else if (d.mkt) { UI.mkt = d.mkt; renderBoard(); }
   else if (d.pmkt) { UI.propMkt = d.pmkt; renderProps(); }
@@ -574,3 +597,9 @@ async function boot() {
 }
 setInterval(renderSrc, 30e3);
 start();
+
+$('#pSort').addEventListener('change', e => { UI.sort = e.target.value; renderPicks(); });
+for (const id of ['simEdge', 'simOdds', 'simN', 'simStake']) $('#' + id).addEventListener('input', () => {
+  SIM = { edge: Math.max(0, +$('#simEdge').value || 0), odds: $('#simOdds').value || '+100', n: Math.min(2000, Math.max(10, +$('#simN').value || 200)), stake: Math.max(1, +$('#simStake').value || 25) };
+  renderLearn();
+});

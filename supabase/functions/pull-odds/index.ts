@@ -106,7 +106,15 @@ async function run(force: boolean) {
     if (cfg.paused) return { skipped: 'paused' };
     const last = await must(sb.from('pull_log').select('at').order('at', { ascending: false }).limit(1)) as Row[];
     const { count } = await sb.from('events').select('id', { count: 'exact', head: true }).gt('commence_time', iso(now - 4.5 * 36e5)).lt('commence_time', iso(now + 3 * 36e5));
-    const mins = count ? cfg.poll_minutes_near : cfg.poll_minutes_far;
+    let mins = count ? cfg.poll_minutes_near : cfg.poll_minutes_far;
+    // credit pacing: never spend faster than the remaining credits can last until the monthly reset
+    const paid = await must(sb.from('pull_log').select('credits_used,credits_remaining').gt('credits_used', 0).order('at', { ascending: false }).limit(1)) as Row[];
+    if (paid[0] && paid[0].credits_remaining !== null) {
+      const d = new Date(now), reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+      const pulls = (Number(paid[0].credits_remaining) - Number(cfg.credit_reserve ?? 15)) / Math.max(1, Number(paid[0].credits_used));
+      if (pulls < 1) return { skipped: 'credit budget used up' };
+      mins = Math.max(mins, Math.ceil((reset - now) / 6e4 / pulls));
+    }
     if (last[0] && now - Date.parse(last[0].at) < mins * 60e3 - 20e3) return { skipped: 'not due' };
   }
 
@@ -114,9 +122,17 @@ async function run(force: boolean) {
   const softBooks: string[] = cfg.books || E.DEFAULT_BOOKS;
   const books = [...new Set([...softBooks, ...(cfg.sharp_books || [])])];
 
-  // 1. game lines
+  // 1. game lines. The schedule lookup is free, so skip any sport with no game in the next day and a half.
   for (const sport of cfg.sports || []) {
     try {
+      if (!force) {
+        let upcoming = true;
+        try {
+          const sched = await odds(`/sports/${sport}/events`, { dateFormat: 'iso' }) as Row[];
+          upcoming = sched.some(e => { const t = Date.parse(e.commence_time); return t > now - 4.5 * 36e5 && t < now + 36 * 36e5; });
+        } catch (_) { /* unknown schedule: pull anyway */ }
+        if (!upcoming) { notes.push(`${sport}: no games soon, skipped`); continue; }
+      }
       const data = await odds(`/sports/${sport}/odds/`, { bookmakers: books.join(','), markets: 'h2h,spreads,totals', oddsFormat: 'decimal', includeLinks: 'true' });
       const { events, quotes } = E.normalize(data, at);
       if (!events.length) continue;

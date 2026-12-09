@@ -6,3 +6,10 @@ update public.app_config set
   poll_minutes_near = 240,
   poll_minutes_far = 480
 where id = 1;
+
+-- Stay inside 10 bookmakers per request (the Odds API bills per group of 10): 7 bettable books + 3 sharp books.
+alter table public.app_config add column if not exists credit_reserve int not null default 15;
+update public.app_config set
+  books = '{draftkings,fanduel,betmgm,williamhill_us,betrivers,espnbet,hardrockbet}',
+  sharp_books = '{novig,lowvig,betonlineag}'
+where id = 1;
