@@ -10,6 +10,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as E from '../_shared/engine.js';
 import { fetchKalshi, kalshiQuotes } from '../_shared/kalshi.ts';
+import { pushReady, pushTo } from '../_shared/push.ts';
 
 const API = 'https://api.the-odds-api.com/v4';
 const env = (k: string) => Deno.env.get(k) ?? '';
@@ -177,7 +178,16 @@ async function run(force: boolean) {
   await upsert('fair_latest', moved.map((x: Row) => ({ fkey: x.fkey, event_id: x.event_id, fair: x.fair, at })), 'fkey');
 
   // each alerting user's own picks
-  const users = await must(sb.from('user_settings').select('*').not('ntfy_topic', 'is', null).neq('alert_grade', 'off')) as Row[];
+  const subRows = await must(sb.from('push_subs').select('*')) as Row[];
+  const subsOf = (id: string) => subRows.filter(s => s.user_id === id);
+  const canPush = await pushReady(sb, env('VAPID_SUBJECT') || 'mailto:alerts@fairline.app').catch(() => false);
+  // one place to deliver: the user's ntfy topic and every device they enabled push on
+  const deliver = async (u: Row, title: string, message: string, click?: string | null): Promise<boolean> => {
+    const a = await notify(u.ntfy_topic, title, message, click);
+    const b = canPush && subsOf(u.user_id).length ? await pushTo(sb, subsOf(u.user_id), { title, body: message, url: env('APP_URL') || undefined }) > 0 : false;
+    return a || b;
+  };
+  const users = (await must(sb.from('user_settings').select('*').neq('alert_grade', 'off')) as Row[]).filter(u => u.ntfy_topic || subsOf(u.user_id).length);
   const limits = users.length ? await must(sb.from('book_limits').select('*').in('user_id', users.map(u => u.user_id))) as Row[] : [];
   const perUser = users.map(u => ({ u, ...E.computePicks(groups, userCfg(u, limits, now)) }));
 
@@ -214,11 +224,29 @@ async function run(force: boolean) {
       const k = keyOf(c);
       if (done.has(k) || n >= 5) continue;
       const ok = c.kind === 'arb'
-        ? await notify(u.ntfy_topic, `Sure profit +${(c.profit * 100).toFixed(2)}%`, c.legs.map((l: Row) => `${l.label} ${E.fAm(l.price)} at ${E.bookName(l.book)} (${Math.round(l.share * 100)}%)`).join('\n') + `\n${c.game}`, c.legs[0].link)
-        : await notify(u.ntfy_topic, `${c.stale ? 'Stale line · ' : ''}Grade ${c.grade}: ${c.label} ${E.fAm(c.price)}`, `${E.bookName(c.book)} · EV +${(c.ev * 100).toFixed(1)}% · ${Math.round(c.conf * 100)}% confidence · bet $${c.stake}\n${c.game}`, c.link);
+        ? await deliver(u, `Sure profit +${(c.profit * 100).toFixed(2)}%`, c.legs.map((l: Row) => `${l.label} ${E.fAm(l.price)} at ${E.bookName(l.book)} (${Math.round(l.share * 100)}%)`).join('\n') + `\n${c.game}`, c.legs[0].link)
+        : await deliver(u, `${c.stale ? 'Stale line · ' : ''}Grade ${c.grade}: ${c.label} ${E.fAm(c.price)}`, `${E.bookName(c.book)} · EV +${(c.ev * 100).toFixed(1)}% · ${Math.round(c.conf * 100)}% confidence · bet $${c.stake}\n${c.game}`, c.link);
       if (ok) { n++; sent++; await must(sb.from('alerts_sent').upsert({ key: k, sent_at: at })); }
     }
   }
+
+  // 4b. price alerts: "tell me when this reaches +105"
+  try {
+    const open = await must(sb.from('price_alerts').select('*').eq('active', true)) as Row[];
+    for (const a of open) {
+      if (a.commence_time && Date.parse(a.commence_time) < now) { await must(sb.from('price_alerts').update({ active: false }).eq('id', a.id)); continue; }
+      const g = groups.find((x: Row) => x.event.id === a.event_id && x.market === a.market);
+      const i = g ? g.outcomes.findIndex((o: Row) => o.key === a.outcome) : -1;
+      if (!g || i < 0) continue;
+      const u = (await must(sb.from('user_settings').select('*').eq('user_id', a.user_id).limit(1)) as Row[])[0];
+      if (!u) continue;
+      let best: { b: string; d: number } | null = null;
+      for (const b of (u.my_books || []) as string[]) { const d = (g.L as Record<string, number[]>)[b]?.[i]; if (d && (!best || d > best.d)) best = { b, d }; }
+      if (!best || best.d < Number(a.target) - 1e-9) continue;
+      const ok = await deliver(u, `Price alert: ${a.label} ${E.fAm(best.d)}`, `${E.bookName(best.b)} now pays ${E.fAm(best.d)}, at or above your ${E.fAm(Number(a.target))} target. ${a.game || ''}`.trim());
+      if (ok) { sent++; await must(sb.from('price_alerts').update({ active: false, fired_at: at }).eq('id', a.id)); }
+    }
+  } catch (e) { notes.push('price alerts: ' + String((e as Error).message || e)); }
 
   // 5. closing line value for bets whose games have started
   const needClv = await must(sb.from('bets').select('id,event_id,market,outcome,book,price,event_start').eq('clv_checked', false).lte('event_start', at).not('event_id', 'is', null).limit(60)) as Row[];

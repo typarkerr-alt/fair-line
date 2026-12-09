@@ -97,6 +97,33 @@ export function parlay(legs, stake = 1, sameGame = false) {
   return { dec, am: E.toAm(dec), pFair, impl, ev, win: stake * (dec - 1), expProfit: stake * ev, sameGame };
 }
 
+
+/* ---------- parlay fair-price check ----------
+   legs: [{key,event_id,market,label,game,p, prices:{book:dec}}]. All legs are priced at one book (or at each leg's best when book is 'best').
+   The combined chance multiplies each leg's real chance, which is only right when the legs are independent, so same-game parlays are flagged. */
+export function parlayCheck(legs, { book = 'best', price = null, stake = 10 } = {}) {
+  const use = [], missing = [];
+  for (const l of legs) {
+    const d = book === 'best' ? Math.max(0, ...Object.values(l.prices || {})) : (l.prices || {})[book];
+    if (d > 1) use.push({ ...l, d }); else missing.push(l);
+  }
+  const conflicts = [];
+  for (let i = 0; i < legs.length; i++) for (let j = i + 1; j < legs.length; j++) {
+    if (legs[i].event_id === legs[j].event_id && legs[i].market === legs[j].market) conflicts.push([legs[i], legs[j]]);
+  }
+  const sameGame = new Set(legs.map(l => l.event_id)).size < legs.length;
+  if (use.length < 2 || missing.length || conflicts.length) return { ok: false, use, missing, conflicts, sameGame };
+  const pFair = use.reduce((a, l) => a * l.p, 1), builtDec = use.reduce((a, l) => a * l.d, 1);
+  const dec = price && price > 1 ? price : builtDec;
+  const fairDec = 1 / pFair, ev = pFair * dec - 1;
+  const weakest = use.reduce((m, l) => (l.p < m.p ? l : m), use[0]);
+  const tone = ev >= 0.03 ? 'good' : ev >= 0.005 ? 'ok' : ev > -0.04 ? 'warn' : 'bad';
+  const verdict = ev >= 0.03 ? 'Good bet' : ev >= 0.015 ? 'Decent bet' : ev >= 0.005 ? 'Small edge' : ev > -0.01 ? 'Fair price' : ev > -0.04 ? 'Below fair' : 'Poor price';
+  // what each leg costs: the chance and edge with that leg removed
+  const drop = use.map(l => { const rest = use.filter(x => x !== l); const p = rest.reduce((a, x) => a * x.p, 1), d = rest.reduce((a, x) => a * x.d, 1); return { label: l.label, p, ev: p * d - 1 }; });
+  return { ok: true, use, pFair, builtDec, dec, fairDec, ev, verdict, tone, win: stake * (dec - 1), expProfit: stake * ev, weakest, drop, sameGame, usedOwnPrice: !!(price && price > 1) };
+}
+
 /* ---------- odds converter ---------- */
 export function convert(input) {
   const s = String(input).trim();

@@ -117,6 +117,17 @@ await call('pull'); await call('pull');
 const pr = (DB.pick_results || []).filter((r: any) => r.id === 'pk-test');
 ok(pr.length === 1 && Math.abs(pr[0].clv - (2.25 * 0.47 - 1)) < 1e-9 && pr[0].beat === true, 'scorecard grades a started pick against its closing fair line exactly once');
 
+// price alerts: fire once when a book in the user's list reaches the target, never before
+DB.price_alerts = [
+  { id: 'pa1', user_id: 'u1', event_id: suns.id, market: 'h2h', outcome: 'Phoenix Suns', label: 'Suns ML', game: 'Nuggets at Suns', commence_time: new Date(Date.now() + 5 * 36e5).toISOString(), target: 1.5, active: true },
+  { id: 'pa2', user_id: 'u1', event_id: suns.id, market: 'h2h', outcome: 'Phoenix Suns', label: 'Suns ML', game: 'Nuggets at Suns', commence_time: new Date(Date.now() + 5 * 36e5).toISOString(), target: 9, active: true },
+];
+pushes.length = 0; DB.alerts_sent = [];
+await call('pull');
+ok(DB.price_alerts.find((a: any) => a.id === 'pa1').active === false && DB.price_alerts.find((a: any) => a.id === 'pa1').fired_at, 'a price alert fires once its target is reached');
+ok(DB.price_alerts.find((a: any) => a.id === 'pa2').active === true, 'a price alert stays armed while the price is below target');
+ok(pushes.some(p => /Price alert/.test(p.title)), 'the price alert is delivered');
+
 // book limits
 DB.book_limits = [{ user_id: 'u1', book: 'espnbet', status: 'closed' }];
 DB.alerts_sent = []; pushes.length = 0;

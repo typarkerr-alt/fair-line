@@ -39,4 +39,19 @@ const fair = X.checkBet(G, 0, 'dk', 2.0, cfg)!; ok(Math.abs(fair.ev) < 0.01 && f
 ok(X.checkBet(G, 0, 'dk', 0.5, cfg) === null, 'check: rejects a nonsense price');
 // odds formats
 E.setOddsFormat('dec'); ok(E.fAm(2.5) === '2.50', 'decimal display'); E.setOddsFormat('frac'); ok(E.fAm(2.5) === '3/2' && E.fAm(1.91) === '10/11', 'fractional display'); E.setOddsFormat('am'); ok(E.fAm(2.5) === '+150' && E.fAm(1.9091) === '-110', 'american display is the default');
+
+// parlay fair-price check
+{
+  const L = (key, ev, mk, p, prices) => ({ key, event_id: ev, market: mk, label: key, game: ev, p, prices });
+  const a = L('A', 'e1', 'h2h', 0.6, { dk: 1.8, fd: 1.85 }), b = L('B', 'e2', 'h2h', 0.5, { dk: 2.05, fd: 2.0 });
+  const r = X.parlayCheck([a, b], { book: 'dk' });
+  ok(r.ok && Math.abs(r.pFair - 0.3) < 1e-9 && Math.abs(r.builtDec - 1.8 * 2.05) < 1e-9, 'parlay multiplies chances and the one book\'s prices');
+  ok(Math.abs(r.ev - (0.3 * 1.8 * 2.05 - 1)) < 1e-9 && r.weakest.label === 'B', 'parlay edge and weakest leg');
+  ok(X.parlayCheck([a, b], { book: 'best' }).builtDec > r.builtDec, 'best-of-each is better than one book');
+  ok(Math.abs(X.parlayCheck([a, b], { book: 'dk', price: 3.8 }).dec - 3.8) < 1e-9, 'the book\'s own parlay price is used when entered');
+  ok(!X.parlayCheck([a, L('C', 'e3', 'h2h', 0.5, { fd: 2 })], { book: 'dk' }).ok, 'a leg not offered at the chosen book blocks the check');
+  ok(X.parlayCheck([a, L('A2', 'e1', 'h2h', 0.4, { dk: 2.4 })], { book: 'dk' }).conflicts.length === 1, 'both sides of one market are flagged as a conflict');
+  ok(X.parlayCheck([a, L('S', 'e1', 'spreads', 0.5, { dk: 1.9 })], { book: 'dk' }).sameGame, 'same-game legs are flagged');
+}
+
 Deno.exit(fail ? 1 : 0);

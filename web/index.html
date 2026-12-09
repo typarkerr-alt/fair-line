@@ -98,6 +98,7 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .flds{display:grid;gap:12px;align-content:start}
 .scroll{overflow-x:auto}
+.back{display:inline-block;margin:10px 0 0;font-weight:600;color:var(--acci);text-decoration:none}.gm2 .out{padding:12px 16px}.mv{display:block;font-size:12px;margin-top:2px}
 .sec{font-size:13px;font-weight:600;color:var(--mute);margin:22px 4px 8px}
 </style>
 <header class="top"><div class="wrap bar">
@@ -202,6 +203,7 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
     <div id="guard"></div>
     <div id="glance"></div>
     <div class="ctl"><div class="sg" id="pType" role="group" aria-label="Bet type"></div><select class="sel" id="pSport" aria-label="Sport"></select><select class="sel" id="pSort" aria-label="Sort"></select></div>
+    <div id="stateNote"></div><div id="stateAsk"></div>
     <div id="swipe"></div>
     <div id="top"></div>
     <div id="scan"></div>
@@ -341,6 +343,7 @@ details.add summary::-webkit-details-marker{display:none}
 .fb .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center}
 .tool{margin-top:12px}
 </style>
+<section class="view" id="v-game" hidden><div class="wrap" id="gameBody"></div></section>
 <section class="view" id="v-learn" hidden>
   <div class="wrap">
     <div class="ph"><h1>Learn</h1><p>How Fair Line finds good bets, and why patience pays.</p></div>
@@ -387,7 +390,8 @@ details.add summary::-webkit-details-marker{display:none}
       <p class="note" style="margin:0 0 4px">Add legs from tonight’s board. We multiply each leg’s real win chance to show the parlay’s true edge. Parlays stack the book’s margin, so most are bad bets.</p>
       <label class="f">Add a leg<select id="plAdd"></select></label>
       <div id="plLegs"></div>
-      <label class="f">Stake ($)<input id="plStake" inputmode="decimal" value="10"></label>
+      <div class="pair"><label class="f">Build it at<select id="plBook"></select></label><label class="f">Stake ($)<input id="plStake" inputmode="decimal" value="10"></label></div>
+      <label class="f">Their parlay price, if you have it (optional)<input id="plPrice" inputmode="text" placeholder="+600"></label>
       <div id="plRes"></div>
     </div>
     <div class="card pad tool flds" id="tool-cv" hidden>

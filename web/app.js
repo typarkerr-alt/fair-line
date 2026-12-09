@@ -59,6 +59,7 @@ async function loadLive() {
     q(sb.from('pull_log').select('*').order('at', { ascending: false }).limit(1)),
   ]);
   try { ST.results = await q(sb.from('pick_results').select('*').order('commence_time', { ascending: false }).limit(1000)); } catch (_) { ST.results = []; }
+  try { ST.alerts = await q(sb.from('price_alerts').select('*').eq('active', true).order('created_at', { ascending: false })); } catch (_) { ST.alerts = []; }
   try { ST.waitlisted = (await q(sb.from('live_waitlist').select('user_id').eq('user_id', uid))).length > 0; } catch (_) { ST.waitlisted = false; }
   if (!us.length) { await q(sb.from('user_settings').upsert({ user_id: uid })); }
   ST.user = session.user;
@@ -95,7 +96,7 @@ async function loadDemo() {
   ST.sampleBets = m.demoBets();
   recompute();
 }
-async function refresh() { try { if (DEMO) await loadDemo(); else await loadLive(); renderAll(); } catch (e) { console.error(e); toast('Could not load: ' + e.message); } }
+async function refresh() { try { if (DEMO) await loadDemo(); else await loadLive(); renderAll(); loadInjuries(); } catch (e) { console.error(e); toast('Could not load: ' + e.message); } }
 async function callFn(fn, action, body = {}) {
   if (DEMO) { toast('Connect the backend to use this'); return null; }
   const r = await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${fn}?action=${action}`, { method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token, apikey: CONFIG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -183,6 +184,153 @@ function renderGlance() {
 }
 
 
+
+/* ---------- push notifications and price alerts ---------- */
+const b64u = s => { const r = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let PUSH = 'unknown';
+function renderPushRow() {
+  const el = $('#pushRow'); if (!el) return;
+  const m = { unsupported: ['Push notifications<small>Not available here. On iPhone, add Fair Line to your Home Screen first, then open it from there.</small>', ''],
+    denied: ['Push notifications<small>Blocked in your browser settings. Allow notifications for this site to turn them on.</small>', ''],
+    off: ['Push notifications<small>Get a pop-up when a bet beats the fair line or a price you are watching arrives</small>', '<button class="btn sm a" type="button" data-push="on">Turn on</button>'],
+    on: ['Push notifications<small>On for this device</small>', '<button class="btn sm g" type="button" data-push="off">Turn off</button>'],
+    unknown: ['Push notifications<small>Checking…</small>', ''] }[ST.app.vapid_public || PUSH === 'on' ? PUSH : (PUSH === 'unsupported' || PUSH === 'denied' ? PUSH : 'wait')] || ['Push notifications<small>Ready after the next price update. Check back in a little while.</small>', ''];
+  el.innerHTML = `<span>${m[0]}</span>${m[1]}`;
+}
+async function pushStatus() {
+  if (DEMO || !pushOK()) { PUSH = 'unsupported'; if (DEMO) { const el = $('#pushRow'); if (el) el.innerHTML = '<span>Push notifications<small>Sign in to turn these on</small></span>'; return; } }
+  else try { const reg = await navigator.serviceWorker.ready, s = await reg.pushManager.getSubscription(); PUSH = s ? 'on' : Notification.permission === 'denied' ? 'denied' : 'off'; } catch (_) { PUSH = 'unsupported'; }
+  renderPushRow();
+}
+async function pushToggle(on) {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (on) {
+      if (await Notification.requestPermission() !== 'granted') { PUSH = 'denied'; renderPushRow(); return; }
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(ST.app.vapid_public) }), j = sub.toJSON();
+      await q(sb.from('push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: session.user.id }, { onConflict: 'endpoint' }));
+      PUSH = 'on'; toast('Push notifications are on');
+    } else {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await q(sb.from('push_subs').delete().eq('endpoint', sub.endpoint)); await sub.unsubscribe(); }
+      PUSH = 'off'; toast('Push notifications are off');
+    }
+  } catch (e) { toast('Could not change notifications: ' + (e.message || e)); }
+  renderPushRow();
+}
+async function alertSet(target) {
+  const { g, i } = CK[UI.ck] || {}; if (!g) return;
+  if (DEMO) return toast('Sign in to set price alerts');
+  if (!(target > 1)) return toast('Enter a price like +115');
+  try {
+    const row = await q(sb.from('price_alerts').insert({ user_id: session.user.id, event_id: g.event.id, market: g.market, outcome: g.outcomes[i].key, label: g.labels[i], game: shortGame(g.event.away + ' at ' + g.event.home), commence_time: g.event.commence_time, target }).select());
+    ST.alerts = [...(row || []), ...(ST.alerts || [])]; toast('Alert set. We will tell you when it hits ' + E.fAm(target) + '.'); renderAlerts(); renderCheck();
+  } catch (e) { toast('Could not set the alert'); }
+}
+function renderAlerts() {
+  const el = $('#alertList'); if (!el) return;
+  const a = (ST.alerts || []).filter(x => x.active);
+  el.innerHTML = a.length ? a.map(x => `<div class="li"><span>${esc(x.label)}<small>${esc(x.game || '')} · tell me at ${E.fAm(+x.target)} or better</small></span><button class="btn sm g" type="button" data-alertdel="${esc(x.id)}">Remove</button></div>`).join('') : '<div class="li"><span>No price alerts yet<small>Open Tools, then Check a bet, to set one</small></span></div>';
+}
+
+
+/* ---------- your state ---------- */
+const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'Washington, D.C.', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
+// Best information as of late 2026. "closed": no legal sports betting. "limited": in-person or tribal venues only, or approved but not live. Nebraska also has no online betting.
+const STATE_STATUS = { closed: ['AL', 'AK', 'CA', 'GA', 'HI', 'ID', 'MN', 'OK', 'SC', 'TX', 'UT', 'NE'], limited: ['MS', 'NM', 'ND', 'SD', 'WA', 'WI'] };
+const stateStatus = c => STATE_STATUS.closed.includes(c) ? 'closed' : STATE_STATUS.limited.includes(c) ? 'limited' : 'online';
+function renderState() {
+  const c = ls.get('fl-state', ''), st = c ? stateStatus(c) : '';
+  const note = st === 'closed' ? `<div class="gcard stop" style="margin-top:10px"><b>Sports betting isn’t legal in ${esc(STATES[c])}.</b> As far as we know, you can’t place these bets there. Fair Line is for information, and you can still learn how the numbers work.</div>`
+    : st === 'limited' ? `<div class="gcard" style="margin-top:10px"><b>Online betting may not be live in ${esc(STATES[c])}.</b> It is limited to in-person or tribal venues, or not started yet. Check what your state allows before you bet.</div>` : '';
+  $('#stateNote').innerHTML = note;
+  $('#stateAsk').innerHTML = c ? '' : `<div class="card pad" style="margin-top:12px"><b>Where do you bet?</b><p class="note" style="margin:4px 0 8px">Sports betting laws differ by state. We’ll flag anything that matters for yours. We keep this on your device only.</p><select class="sel" id="stateSel0" aria-label="Your state"><option value="">Choose your state</option>${Object.entries(STATES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>`;
+}
+
+
+/* ---------- game page ---------- */
+const MKT_NAME = { h2h: 'Moneyline', spreads: 'Spread', totals: 'Total' };
+let GAMEID = null;
+function gameLink(id) { return `<button class="btn sm g" type="button" data-game="${esc(id)}">Game page</button>`; }
+async function renderGame(id) {
+  GAMEID = id;
+  const gs = ST.groups.filter(g => g.event.id === id && !E.isProp(g.market)).sort((a, b) => ['h2h', 'spreads', 'totals'].indexOf(a.market) - ['h2h', 'spreads', 'totals'].indexOf(b.market));
+  const el = $('#gameBody');
+  if (!gs.length) { el.innerHTML = '<div class="ph"><h1>Game not found</h1><p>It may have started or been removed.</p></div><a class="btn g" href="#board">Back to Odds</a>'; return; }
+  const ev = gs[0].event, cfg = ecfg();
+  el.innerHTML = `<a class="back" href="#board">‹ Odds</a><div class="ph"><h1>${esc(shortGame(ev.away + ' at ' + ev.home))}</h1><p>${esc(ev.sport_title)} · ${isLive(ev.commence_time) ? 'Live now' : when(ev.commence_time)} ${starBtn(ev.id)}</p></div>
+    <div id="gInj"></div><div id="gChart"></div>
+    ${gs.map(g => {
+      const a = E.analyze(g, cfg);
+      return `<h2 class="sec">${MKT_NAME[g.market] || g.market}</h2><div class="card list gm2">${a.outs.map(o => `<div class="out"><div class="o1"><b>${esc(o.label)}</b><span>${pc(o.fair, 1)} real chance · fair ${E.fAm(1 / o.fair)}</span><i class="pbar"><i style="width:${pc(o.fair, 1)}"></i></i><span class="mv" data-mv="${esc(E.fairKey(g.event.id, g.market, o.key))}"></span></div>${priceBtn(o)}${evCell(o)}</div>`).join('')}<details class="all"><summary>Compare all ${a.books.length} books</summary>${bookTable(a)}</details></div>`;
+    }).join('')}
+    <p class="note" style="margin:12px 4px">“Real chance” is the market’s fair estimate with each book’s margin removed. “Fair” is the price that chance is worth.</p>`;
+  renderInjuries(ev);
+  if (DEMO) return;
+  try {
+    const rows = await q(sb.from('fair_history').select('fkey,fair,at').eq('event_id', id).gt('at', new Date(Date.now() - 36 * 36e5).toISOString()).order('at'));
+    if (GAMEID !== id) return;
+    const by = new Map(); for (const r of rows) { if (!by.has(r.fkey)) by.set(r.fkey, []); by.get(r.fkey).push({ t: Date.parse(r.at), v: +r.fair }); }
+    for (const s of el.querySelectorAll('[data-mv]')) {
+      const h = by.get(s.dataset.mv); if (!h || h.length < 2) continue;
+      const d = (h[h.length - 1].v - h[0].v) * 100; if (Math.abs(d) < 0.2) continue;
+      s.innerHTML = `<b class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} pts</b> since ${esc(new Date(h[0].t).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}`;
+    }
+    const g0 = gs.find(g => g.market === 'h2h');
+    if (g0) {
+      const lines = g0.outcomes.map(o => by.get(E.fairKey(id, 'h2h', o.key)) || []).map((h, i) => ({ h, label: g0.labels[i] }));
+      if (lines.every(l => l.h.length >= 2)) {
+        const all = lines.flatMap(l => l.h), t0 = Math.min(...all.map(r => r.t)), t1 = Math.max(Date.now(), ...all.map(r => r.t)), lo = Math.min(...all.map(r => r.v)) - 0.01, hi = Math.max(...all.map(r => r.v)) + 0.01;
+        const X_ = t => 8 + 304 * (t - t0) / Math.max(1, t1 - t0), Y_ = v => 10 + 100 * (hi - v) / (hi - lo);
+        $('#gChart').innerHTML = `<div class="card pad" style="margin-top:12px"><b>How the market sees it</b><svg viewBox="0 0 320 124" width="100%" role="img" aria-label="Fair win chance over time">${lines.map((l, i) => `<path d="${l.h.map((r, k) => (k ? 'L' : 'M') + X_(r.t).toFixed(1) + ',' + Y_(r.v).toFixed(1)).join('')}" fill="none" stroke="${i ? 'var(--mute)' : 'var(--acc)'}" stroke-width="2.4"${i ? ' stroke-dasharray="5 4"' : ''}/>`).join('')}</svg><p class="note" style="margin:0">${lines.map((l, i) => `<span style="color:${i ? 'var(--mute)' : 'var(--acci)'}">${i ? '- - ' : '— '}${esc(l.label)} ${pc(l.h[l.h.length - 1].v, 1)}</span>`).join(' &nbsp; ')}</p></div>`;
+      }
+    }
+  } catch (_) { /* history is a bonus */ }
+}
+/* ---------- injury report (ESPN's public feed, fetched in the browser) ---------- */
+const ESPN = { americanfootball_nfl: 'football/nfl', basketball_nba: 'basketball/nba', icehockey_nhl: 'hockey/nhl', baseball_mlb: 'baseball/mlb' };
+const INJ = {};
+const INJ_RANK = { Out: 0, Doubtful: 1, Questionable: 2 };
+const KEY_POS = new Set(['QB', 'G']);   // a quarterback or hockey goalie missing changes a line the most
+async function loadInjuries() {
+  let got = false;
+  for (const sk of new Set([...ST.events.values()].map(e => e.sport_key))) {
+    const path = ESPN[sk]; if (!path) continue;
+    const c = ls.get('fl-inj-' + sk, null);
+    if (c && Date.now() - c.at < 30 * 60e3) { INJ[sk] = c.d; got = true; continue; }
+    try {
+      const j = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/injuries`).then(r => { if (!r.ok) throw 0; return r.json(); }), d = {};
+      for (const t of j.injuries || []) d[t.displayName] = (t.injuries || []).filter(i => i.status in INJ_RANK).map(i => ({ n: i.athlete && i.athlete.displayName, pos: (i.athlete && i.athlete.position && i.athlete.position.abbreviation) || '', s: i.status, t: (i.details && i.details.type) || '' })).sort((x, y) => INJ_RANK[x.s] - INJ_RANK[y.s]);
+      INJ[sk] = d; ls.set('fl-inj-' + sk, { at: Date.now(), d }); got = true;
+    } catch (_) { /* optional extra: stay quiet if it is unavailable */ }
+  }
+  if (got) { renderPicks(); if (GAMEID && !$('#v-game').hidden) renderInjuries(ST.groups.find(g => g.event.id === GAMEID)?.event); }
+}
+function teamInj(sk, name) {
+  const d = INJ[sk]; if (!d || !name) return [];
+  return d[name] || d[Object.keys(d).find(k => k.split(' ').pop() === name.split(' ').pop())] || [];
+}
+function injWatch(sk, away, home) {
+  const l = [...teamInj(sk, away), ...teamInj(sk, home)];
+  const hard = l.filter(x => x.s !== 'Questionable'), key = l.filter(x => KEY_POS.has(x.pos));
+  return { l, flag: key.length > 0 || hard.length >= 2, key, hard };
+}
+function injPill(p) {
+  const [aw, hm] = String(p.game || '').split(' at '), w = injWatch(p.sport_key, aw, hm);
+  return w.flag ? `<span class="pill stale" title="${esc(w.l.slice(0, 6).map(x => x.n + ' (' + x.s + ')').join(', '))}">Injury news</span> ` : '';
+}
+function renderInjuries(ev) {
+  const el = $('#gInj'); if (!el || !ev) return;
+  const sk = ev.sport_key, sides = [ev.away, ev.home].map(t => ({ t, l: teamInj(sk, t) }));
+  if (!INJ[sk]) { el.innerHTML = ''; return; }
+  const w = injWatch(sk, ev.away, ev.home);
+  el.innerHTML = `<div class="card pad" style="margin-top:12px"><b>Injury report</b>${w.flag ? `<div class="gcard" style="margin:8px 0"><b>Heads up.</b> ${w.key.length ? 'A key player is listed. ' : ''}A late change can move this line, so check the price again close to game time.</div>` : ''}
+    ${sides.map(s => `<p class="note" style="margin:8px 0 2px"><b>${esc(s.t)}</b></p>${s.l.length ? s.l.slice(0, 8).map(x => `<div class="gr"><span>${esc(x.n)} <span class="mute">${esc(x.pos)}${x.t ? ' · ' + esc(x.t) : ''}</span></span><span></span><span class="${x.s === 'Questionable' ? 'mute' : 'neg'}">${esc(x.s)}</span></div>`).join('') : '<p class="note" style="margin:0">No one listed.</p>'}`).join('')}
+    <p class="note" style="margin:8px 0 0">From ESPN’s public injury list. It can lag behind team news.</p></div>`;
+}
+
+
 /* ---------- swipe components ---------- */
 const carousel = (title, hint, cards) => `<div class="spkt"><b>${title}</b><span class="spkh2">${hint}</span><span class="spka"><button type="button" data-spk="-1" aria-label="Previous">‹</button><button type="button" data-spk="1" aria-label="Next">›</button></span></div><div class="spkr" tabindex="0">${cards.join('')}</div><div class="cdots">${cards.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
 document.addEventListener('scroll', e => { const r = e.target; if (!r.classList || !r.classList.contains('spkr') || !r.firstElementChild) return; const k = Math.round(r.scrollLeft / (r.firstElementChild.offsetWidth + 10)); [...r.nextElementSibling.children].forEach((d, i) => d.classList.toggle('on', i === k)); }, true);
@@ -229,6 +377,7 @@ function deckCard(it, top) {
     <div class="spkh"><span class="pill${p ? '' : ' stale'}">${p ? 'Beats the fair line' : 'Fair price, not a bet yet'}</span>${p ? `<span class="gp ${p.grade}">${p.grade}</span>` : ''}</div>
     <h2>${esc(label)}</h2><div class="dkp num">${E.fAm(price)}<small>at ${esc(E.bookName(book))}</small></div><p class="meta">${esc(game)} · ${isLive(t) ? 'Live now' : when(t)}</p>
     <div class="kv"><div><b class="${ev >= 0 ? 'pos' : ''}">${fP(ev)}</b><span>Edge</span></div><div><b>${pc(chance, 1)}</b><span>Win chance</span></div><div><b>${pc(conf)}</b><span>Confidence</span></div>${p ? `<div><b>${usd(stake)}</b><span>Suggested bet</span></div>` : ''}</div>
+    ${p && injPill(p) ? `<p class="note" style="margin:0"><b>Injury news:</b> ${esc(injWatch(p.sport_key, ...String(p.game).split(' at ')).l.slice(0, 3).map(x => x.n + ' (' + x.s + ')').join(', '))}. Check the price before you bet.</p>` : ''}
     <p class="why">${p ? esc(whyText(p)) : 'The book is paying about what the bet is worth. Nothing to gain yet, but worth a look if the price moves.'}</p>
     ${top ? `<a class="btn ${p ? 'a' : 'g'}"${href(link)}>Open ${esc(E.bookName(book))} ${ext}</a>` : ''}</div>`;
 }
@@ -303,7 +452,7 @@ function renderPicks() {
   const T = PL[0];
   $('#top').innerHTML = T ? `<div class="tk"><div class="tkh"><span>Top pick</span><span>${starBtn(T.event_id)} <span class="gp ${T.grade}" aria-label="Grade ${T.grade}">${T.grade}</span></span></div>
     <h2>${esc(T.label)} <span class="num">${E.fAm(T.price)}</span></h2>
-    <p class="meta">${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
+    <p class="meta">${injPill(T)}${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
     <div class="tkn"><div><b class="a">${fP(T.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(T.fair_p, 1)}</b><span>Real win chance</span></div><div><b>${pc(T.conf)}</b><span>Confidence</span></div><div><b>${usd(T.stake)}</b><span>Suggested bet</span></div></div>
     <div class="tka"><a class="btn a"${href(T.link)}>Bet ${usd(T.stake)} at ${esc(E.bookName(T.book))} ${ext}</a><button class="btn g" type="button" data-log="0">Log</button></div>
     <p class="why">${esc(whyText(T))}</p></div><div class="card pad evcard"><h3>Why this is a good bet</h3>${evBlock(T)}</div>`
@@ -321,11 +470,11 @@ function renderPicks() {
   $('#plist').innerHTML = PL.slice(1, 80).map((p, j) => {
     const i = j + 1, open = UI.open.has(p.id);
     return `<div class="row"><div class="rm"><span class="gp ${p.grade}" aria-label="Grade ${p.grade}">${p.grade}</span>
-      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${newPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
+      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${newPill(p)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
       <a class="pb"${href(p.link)} aria-label="Bet at ${esc(E.bookName(p.book))}"><b>${E.fAm(p.price)}</b><small>${esc(E.bookAbbr(p.book))}</small></a></div>
       ${open ? `<div class="rd"><div class="kv"><div><b class="pos">${fP(p.ev)}</b><span>Edge</span></div><div><b>${pc(p.fair_p, 1)}</b><span>Win chance</span></div><div><b>${pc(p.conf)}</b><span>Confidence</span></div><div><b>${usd(p.stake)}</b><span>Suggested bet</span></div></div>
       ${evBlock(p)}<div class="spark" data-i="${i}"><svg></svg></div>
-      <div class="tka" style="display:flex;gap:8px"><a class="btn a" style="flex:1"${href(p.link)}>Bet at ${esc(E.bookName(p.book))} ${ext}</a><button class="btn g" type="button" data-log="${i}">Log</button></div></div>` : ''}</div>`;
+      <div class="tka" style="display:flex;gap:8px"><a class="btn a" style="flex:1"${href(p.link)}>Bet at ${esc(E.bookName(p.book))} ${ext}</a><button class="btn g" type="button" data-log="${i}">Log</button>${gameLink(p.event_id)}</div></div>` : ''}</div>`;
   }).join('');
   for (const s of document.querySelectorAll('#plist .spark')) drawMovement(s);
   const k = ST.cfg.kelly;
@@ -396,7 +545,7 @@ function renderBoard() {
     const a = E.analyze(g, cfg), ev = g.event;
     const outs = a.outs.map(o => { if (o.win) n++; return `<div class="out"><div class="o1"><b>${esc(o.label)}</b><span>${pc(o.fair, 1)} real chance · fair ${E.fAm(1 / o.fair)}</span><i class="pbar"><i style="width:${pc(o.fair, 1)}"></i></i></div>${priceBtn(o)}${evCell(o)}</div>`; }).join('');
     const hold = a.sum === null ? '' : ` · best-price margin ${a.sum < 1 ? '<b class="pos">' + fP(a.sum - 1, 2) + '</b>' : pc(a.sum - 1, 1)}`;
-    return `<article class="card game"><header class="gh"><div><h3>${starBtn(ev.id)} ${esc(ev.away)} <span class="mute">@</span> ${esc(ev.home)}</h3><p>${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details></article>`;
+    return `<article class="card game"><header class="gh"><div><h3>${starBtn(ev.id)} ${esc(ev.away)} <span class="mute">@</span> ${esc(ev.home)}</h3><p>${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
   }).join('') || '<p class="empty">No games match. Try clearing the search or switching sport.</p>';
   $('#bSub').textContent = `${gs.length} game${gs.length === 1 ? '' : 's'} · ${n} price${n === 1 ? '' : 's'} worth betting, highlighted green`;
   $('#bNote').textContent = 'Tap a price to open that sportsbook.';
@@ -549,7 +698,7 @@ function renderSetup() {
       ${ST.isAdmin ? '' : `<details class="li" style="display:block"><summary style="cursor:pointer;color:var(--red);font-weight:600">Delete my account</summary><p class="note" style="margin:8px 0">This permanently deletes your account, bets and settings. It cannot be undone. Type DELETE to confirm.</p><div style="display:flex;gap:8px"><input id="delConfirm" autocomplete="off" placeholder="DELETE" style="flex:1"><button class="btn sm g" type="button" id="delMe" style="color:var(--red)">Delete</button></div></details>`}</div>
     <h2 class="sec">Linked sportsbooks</h2><div class="card grp">${ST.linked.map(a => `<div class="li"><span>${esc(a.book_name || E.bookName(a.book))}<small>${a.verified === false ? 'Needs you to sign in again' : 'Syncing'}${a.synced_at ? ' · ' + esc(ago(a.synced_at)) : ''}${a.balance != null ? ' · balance ' + usd(+a.balance, 2) : ''}</small></span><span class="pill ${a.verified === false ? 'stale' : 'prop'}">${a.verified === false ? 'Fix' : 'Linked'}</span></div>`).join('')}
       <div class="li"><span>${ST.ssEnabled ? 'Link a sportsbook<small>Sign in on the secure SharpSports page. Fair Line never sees your password.</small>' : `Linking is coming soon<small>${ST.isAdmin ? 'Add your SharpSports keys to switch this on.' : 'The app owner is switching this on.'}</small>`}</span><span style="display:flex;gap:6px">${ST.ssEnabled ? `${ST.linked.length ? '<button class="btn sm g" type="button" id="ssSync">Sync</button>' : ''}<button class="btn sm a" type="button" id="ssLink">Link</button>` : ''}</span></div></div>
-    <h2 class="sec">Phone alerts</h2><div class="card grp">
+    <h2 class="sec">Alerts</h2><div class="card grp"><div class="li" id="pushRow"></div><div id="alertList"></div>
       <label class="li"><span>ntfy topic<small>Install the free ntfy app and subscribe to a name only you know</small></span><input id="sTopic" data-k="ntfy_topic" data-s="1" autocomplete="off" placeholder="fairline-you-7k2p" value="${esc(c.ntfy_topic || '')}"></label>
       <label class="li"><span>Alert me for</span><select data-k="alert_grade">${[['A', 'Grade A'], ['B', 'Grade A and B'], ['C', 'Every pick'], ['off', 'Nothing']].map(([k, t]) => `<option value="${k}"${c.alert_grade === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="li"><span>Sure-profit bets</span><input type="checkbox" class="sw2" data-k="alert_arbs" data-b="1"${c.alert_arbs ? ' checked' : ''}></label>
@@ -558,6 +707,7 @@ function renderSetup() {
     if (ST.isAdmin) html += `<h2 class="sec">Data (admin)</h2><div class="card"><div class="stats"><div><b>${p ? esc(ago(p.at)) : '—'}</b><span>Last pull</span></div><div><b>${p && p.credits_remaining != null ? Number(p.credits_remaining).toLocaleString() : '—'}</b><span>Credits left</span></div><div><b>${p ? p.events : '—'}</b><span>Games</span></div><div><b>${p ? p.picks : '—'}</b><span>Market picks</span></div></div>${p && p.note ? `<p class="note" style="margin:0 16px 12px">Note: ${esc(p.note)}</p>` : ''}<div class="btns"><button class="btn sm a" type="button" id="pullNow">Pull now</button><button class="btn sm g" type="button" id="pauseBtn">${A.paused ? 'Resume refresh' : 'Pause refresh'}</button></div></div>`;
   }
   $('#statusCard').innerHTML = html;
+  renderPushRow(); renderAlerts(); pushStatus();
   if (DEMO) renderLocalUrl();
   const lim = b => ST.limits[b] || { status: 'open', max_stake: null };
   const bookList = DEMO ? E.DEFAULT_BOOKS : A.books;
@@ -599,8 +749,10 @@ function loadPasted(txt) {
 const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup'];
 let LASTV = 'picks';
 function route() {
-  const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'picks';
-  for (const x of VIEWS) { $('#v-' + x).hidden = x !== v; const t = $('#t-' + x); if (t) t.setAttribute('aria-current', x === v ? 'page' : 'false'); }
+  const h = location.hash.slice(1), isGame = h.startsWith('game/'), v = isGame ? 'board' : VIEWS.includes(h) ? h : 'picks';
+  $('#v-game').hidden = !isGame;
+  if (isGame) renderGame(decodeURIComponent(h.slice(5)));
+  for (const x of VIEWS) { $('#v-' + x).hidden = isGame || x !== v; const t = $('#t-' + x); if (t) t.setAttribute('aria-current', x === v ? 'page' : 'false'); }
   $('#gear').setAttribute('aria-current', v === 'setup' ? 'page' : 'false');
   if (v === 'bets') requestAnimationFrame(drawChart);
   if (v === 'learn') requestAnimationFrame(renderLearn);
@@ -626,7 +778,8 @@ function applyDisplay() {
 }
 function renderDisplay() {
   const th = ls.get('fl-theme', 'auto'), fm = ls.get('fl-fmt', 'am');
-  $('#dispCard').innerHTML = `<div class="li"><span>Theme</span><select id="themeSel" aria-label="Theme">${[['auto', 'Match my phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<option value="${k}"${th === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+  const sc = ls.get('fl-state', '');
+  $('#dispCard').innerHTML = `<div class="li"><span>Your state<small>Used to flag local betting laws. Stays on your device.</small></span><select id="stateSel" aria-label="Your state"><option value="">Not set</option>${Object.entries(STATES).map(([k, v]) => `<option value="${k}"${sc === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div><div class="li"><span>Theme</span><select id="themeSel" aria-label="Theme">${[['auto', 'Match my phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<option value="${k}"${th === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="li"><span>Odds format<small>How prices are shown</small></span><select id="fmtSel" aria-label="Odds format">${[['am', 'American (+150)'], ['dec', 'Decimal (2.50)'], ['frac', 'Fractional (3/2)']].map(([k, t]) => `<option value="${k}"${fm === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
 }
 
@@ -658,6 +811,7 @@ function renderCheck() {
     <div class="cvr"><div><b class="${r.ev >= 0 ? 'pos' : 'neg'}">${fP(r.ev)}</b><span>Edge</span></div><div><b>${pc(r.p, 1)}</b><span>Real win chance</span></div><div><b>${pc(r.breakEven, 1)}</b><span>Chance you need</span></div></div>
     <p style="margin:10px 0 0">A fair price for this bet is <b>${E.fAm(r.fairDec)}</b>. ${r.stake ? `A sensible bet size is <b>${usd(r.stake)}</b>.` : 'Not worth a bet at this price.'}</p>
     ${r.alt ? `<div class="gcard" style="margin-top:8px;background:var(--accb)"><b>Better price:</b> ${esc(E.bookName(r.alt.book))} pays ${E.fAm(r.alt.dec)}.</div>` : ''}
+    ${r.ev < 0.03 ? `<div class="gcard" style="margin-top:8px"><b>Want a better price?</b> We can tell you when any of your books pays this much or more.<div style="display:flex;gap:8px;margin-top:8px"><input id="alP" class="sel" inputmode="text" aria-label="Alert price" value="${E.fAm(1.03 / r.p)}" style="flex:1"><button class="btn a sm" type="button" data-alertset="1">Set alert</button></div></div>` : ''}
     ${r.thin ? '<p class="note" style="margin:8px 0 0">Only a few books are pricing this, so treat the result as a rough guide.</p>' : ''}`;
 }
 
@@ -794,7 +948,11 @@ function allLegs() {
   for (const g of ST.groups) {
     if (E.isProp(g.market) || Date.parse(g.event.commence_time) < Date.now()) continue;
     const a = E.analyze(g, cfg);
-    a.outs.forEach(o => { if (o.best) out.push({ key: E.fairKey(g.event.id, g.market, o.key), event_id: g.event.id, label: o.label, game: shortGame(g.event.away + ' at ' + g.event.home), price: o.best.d, p: o.p, book: o.best.b }); });
+    a.outs.forEach(o => {
+      if (!o.best) return;
+      const prices = {}; for (const b of Object.keys(g.L)) if (g.L[b][o.i] > 1) prices[b] = g.L[b][o.i];
+      out.push({ key: E.fairKey(g.event.id, g.market, o.key), event_id: g.event.id, market: g.market, label: o.label, game: shortGame(g.event.away + ' at ' + g.event.home), price: o.best.d, p: o.p, book: o.best.b, prices });
+    });
   }
   return out;
 }
@@ -802,15 +960,26 @@ function renderParlay() {
   const legs = allLegs(), by = new Map(legs.map(l => [l.key, l]));
   UI.pl = (UI.pl || []).filter(k => by.has(k));
   $('#plAdd').innerHTML = '<option value="">Choose a bet…</option>' + legs.filter(l => !UI.pl.includes(l.key)).map(l => `<option value="${esc(l.key)}">${esc(l.label)} ${E.fAm(l.price)} · ${esc(l.game)}</option>`).join('');
-  const sel = UI.pl.map(k => by.get(k));
-  $('#plLegs').innerHTML = sel.map(l => `<div class="pll"><span><b>${esc(l.label)}</b> <span class="num mute">${E.fAm(l.price)} ${esc(E.bookAbbr(l.book))}</span><br><span class="mute" style="font-size:12px">${esc(l.game)} · real chance ${pc(l.p, 1)}</span></span><button class="btn sm g" type="button" data-pldel="${esc(l.key)}">Remove</button></div>`).join('');
+  const sel = UI.pl.map(k => by.get(k)), mine = ecfg().myBooks;
+  const bks = [...new Set(legs.flatMap(l => Object.keys(l.prices)))].filter(b => mine.has(b)).sort((a, b) => E.bookName(a).localeCompare(E.bookName(b)));
+  if (UI.plBook && UI.plBook !== 'best' && !bks.includes(UI.plBook)) UI.plBook = 'best';
+  $('#plBook').innerHTML = `<option value="best">Best price on each leg</option>` + bks.map(b => `<option value="${esc(b)}"${UI.plBook === b ? ' selected' : ''}>${esc(E.bookName(b))}</option>`).join('');
+  if (UI.plBook !== 'best') $('#plBook').value = UI.plBook || 'best';
+  $('#plLegs').innerHTML = sel.map(l => `<div class="pll"><span><b>${esc(l.label)}</b> <span class="num mute">${E.fAm((UI.plBook && UI.plBook !== 'best' && l.prices[UI.plBook]) || l.price)} ${esc(E.bookAbbr(l.book))}</span><br><span class="mute" style="font-size:12px">${esc(l.game)} · real chance ${pc(l.p, 1)}</span></span><button class="btn sm g" type="button" data-pldel="${esc(l.key)}">Remove</button></div>`).join('');
   const stake = Math.max(0, +$('#plStake').value || 0);
   if (sel.length < 2) { $('#plRes').innerHTML = '<p class="note">Add two or more legs to see the parlay’s true chance and edge.</p>'; return; }
-  const r = X.parlay(sel, stake), same = new Set(sel.map(l => l.event_id)).size < sel.length;
-  const single = sel.reduce((a, l) => a + (l.p * l.price - 1), 0) / sel.length;
-  $('#plRes').innerHTML = `<div class="cvr"><div><b>${E.fAm(r.dec)}</b><span>Parlay odds</span></div><div><b>${pc(r.pFair, 1)}</b><span>Real chance</span></div><div><b class="${r.ev >= 0 ? 'pos' : 'neg'}">${fP(r.ev)}</b><span>Edge</span></div></div>
-    <p style="margin:10px 0 0">A ${usd(stake)} stake wins ${usd(r.win, 2)} and is worth ${usd(r.expProfit, 2)} on average. The same legs bet one at a time average ${fP(single)} each.</p>
-    ${same ? '<div class="gcard" style="margin-top:8px"><b>Same-game legs are linked.</b> Their chances are not independent, so this estimate is unreliable. Books price these combos differently.</div>' : ''}`;
+  const own = X.convert($('#plPrice').value), r = X.parlayCheck(sel, { book: UI.plBook || 'best', price: own ? own.dec : null, stake });
+  if (!r.ok) {
+    $('#plRes').innerHTML = r.conflicts.length ? `<div class="gcard stop"><b>These legs cancel each other out.</b> ${esc(r.conflicts[0][0].label)} and ${esc(r.conflicts[0][1].label)} are in the same market of one game. Remove one.</div>`
+      : r.missing.length ? `<div class="gcard"><b>${esc(E.bookName(UI.plBook))} doesn’t offer:</b> ${r.missing.map(l => esc(l.label)).join(', ')}. Pick another book, or choose “Best price on each leg”.</div>` : '<p class="note">Add two or more legs.</p>';
+    return;
+  }
+  $('#plRes').innerHTML = `<div class="verdict ${r.tone}"><b>${esc(r.verdict)}</b><span>${r.ev >= 0.005 ? 'The parlay pays more than its real chance is worth.' : r.ev > -0.01 ? 'About what the bet is worth.' : `This parlay pays less than it should. The book keeps about ${pc(-r.ev, 0)} of every dollar bet.`}</span></div>
+    <div class="cvr"><div><b>${E.fAm(r.dec)}</b><span>${r.usedOwnPrice ? 'Their price' : 'Parlay odds'}</span></div><div><b>${pc(r.pFair, 1)}</b><span>Real chance</span></div><div><b>${E.fAm(r.fairDec)}</b><span>Fair price</span></div></div>
+    <p style="margin:10px 0 0">A ${usd(stake)} stake wins ${usd(r.win, 2)} and is worth ${usd(r.expProfit, 2)} on average. Weakest leg: <b>${esc(r.weakest.label)}</b> (${pc(r.weakest.p, 0)} to hit).</p>
+    ${sel.length > 2 ? `<details class="li" style="display:block;margin-top:6px"><summary style="cursor:pointer;font-weight:600">What if I drop a leg?</summary>${r.drop.map(d => `<div class="gr"><span>Without ${esc(d.label)}</span><span class="mute">${pc(d.p, 1)}</span><span class="num ${d.ev >= 0 ? 'pos' : ''}">${fP(d.ev)}</span></div>`).join('')}</details>` : ''}
+    ${r.sameGame ? '<div class="gcard" style="margin-top:8px"><b>Same-game legs are linked.</b> We treat them as independent, which is not true (a team that wins is likelier to cover). Books price these combos on purpose, so use your book’s own price in the box above.</div>' : ''}
+    <p class="note" style="margin:8px 0 0">Each leg’s chance has a small error, and the errors multiply across legs. Treat a parlay result as rough.</p>`;
 }
 function renderConvert() {
   const c = X.convert($('#cvIn').value);
@@ -837,7 +1006,7 @@ function renderLearn() {
   L.drawSim($('#simSvg'), s, SIM.n);
   $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
 }
-function renderAll() { renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
+function renderAll() { renderState(); renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
 
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,input[type=checkbox]'); if (!t) return;
@@ -846,6 +1015,10 @@ document.addEventListener('click', async ev => {
   else if (d.share) { const p = ST.picks.find(x => x.id === d.share); if (p) { const tx = I.shareText(p); try { await navigator.clipboard.writeText(tx); t.textContent = 'Copied'; } catch (_) { t.textContent = 'Copy failed'; } } }
   else if (d.simrun) renderLearn();
   else if (d.star) toggleStar(d.star);
+  else if (d.push) pushToggle(d.push === 'on');
+  else if (d.alertset) { const c = X.convert($('#alP').value); alertSet(c ? c.dec : 0); }
+  else if (d.alertdel) { try { await q(sb.from('price_alerts').delete().eq('id', d.alertdel)); ST.alerts = (ST.alerts || []).filter(x => x.id !== d.alertdel); renderAlerts(); } catch (_) { toast('Could not remove that alert'); } }
+  else if (d.game) location.hash = '#game/' + encodeURIComponent(d.game);
   else if (d.deckgo !== undefined) deckGo();
   else if (d.deck) { d.deck === 'close' ? deckClose() : d.deck === 'saved' ? (deckClose(), UI.sport = SAVED, renderAll()) : deckAct(d.deck); }
   else if (d.spk) { const r = t.closest('.spkt').nextElementSibling; r.scrollBy({ left: +d.spk * (r.firstElementChild.offsetWidth + 10), behavior: 'smooth' }); }
@@ -967,10 +1140,11 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 setInterval(renderSrc, 30e3);
+document.addEventListener('change', e => { if (e.target.id === 'stateSel0' && e.target.value) { ls.set('fl-state', e.target.value); renderAll(); } });
 $('#ckSel').addEventListener('change', e => { UI.ck = +e.target.value; UI.ckBook = null; UI.ckPrice = null; renderCheck(); });
 $('#ckBook').addEventListener('change', e => { UI.ckBook = e.target.value; UI.ckPrice = null; renderCheck(); });
 $('#ckPrice').addEventListener('input', e => { UI.ckPrice = e.target.value; renderCheck(); });
-$('#dispCard').addEventListener('change', e => { if (e.target.id === 'themeSel') ls.set('fl-theme', e.target.value); if (e.target.id === 'fmtSel') ls.set('fl-fmt', e.target.value); applyDisplay(); renderAll(); });
+$('#dispCard').addEventListener('change', e => { if (e.target.id === 'stateSel') ls.set('fl-state', e.target.value); if (e.target.id === 'themeSel') ls.set('fl-theme', e.target.value); if (e.target.id === 'fmtSel') ls.set('fl-fmt', e.target.value); applyDisplay(); renderAll(); });
 applyDisplay();
 ls.set('fl-visits', ls.get('fl-visits', 0) + 1);
 start();
@@ -982,7 +1156,7 @@ for (const id of ['simEdge', 'simOdds', 'simN', 'simStake']) $('#' + id).addEven
 });
 
 $('#plAdd').addEventListener('change', e => { if (e.target.value) { UI.pl = [...(UI.pl || []), e.target.value]; renderParlay(); } });
-$('#plStake').addEventListener('input', renderParlay);
+$('#plStake').addEventListener('input', renderParlay); $('#plPrice').addEventListener('input', renderParlay); $('#plBook').addEventListener('change', e => { UI.plBook = e.target.value; renderParlay(); });
 $('#cvIn').addEventListener('input', renderConvert);
 $('#safeCard').addEventListener('input', e => { if (e.target.id === 'limIn') { ls.set('fl-limit', Math.max(0, +e.target.value || 0)); renderGuard(); } });
 if (!ls.get('fl-onb', 0)) setTimeout(openTour, 600);

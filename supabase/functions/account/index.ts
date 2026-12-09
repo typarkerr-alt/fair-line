@@ -8,7 +8,7 @@ const sb = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
 // Tables that hold rows for one user, keyed by user_id. All cascade from auth.users, but we clear them first so the result is explicit.
-const USER_TABLES = ['user_settings', 'book_limits', 'bets', 'linked_accounts', 'subscriptions', 'live_waitlist'];
+const USER_TABLES = ['user_settings', 'book_limits', 'bets', 'linked_accounts', 'subscriptions', 'live_waitlist', 'price_alerts', 'push_subs'];
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
