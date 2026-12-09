@@ -1,0 +1,32 @@
+import * as X from '../web/extras.js';
+import * as E from '../web/engine.js';
+let fail = 0; const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++; };
+const near = (a: number, b: number, t = 1e-6) => Math.abs(a - b) < t;
+// odds converter
+ok(near(X.convert('+150')!.dec, 2.5) && X.convert('-200')!.am === -200 && near(X.convert('50%')!.dec, 2) && near(X.convert('1.91')!.p, 1 / 1.91), 'converter handles american, percent, decimal');
+ok(X.convert('abc') === null && X.convert('0.5') === null, 'converter rejects junk');
+// parlay: two -110 legs at 52.38% each
+const l = { price: E.toDec(-110), p: 0.5 }; const pl = X.parlay([l, l])!;
+ok(near(pl.dec, E.toDec(-110) ** 2) && near(pl.pFair, 0.25) && pl.ev < 0, 'fair coin parlay at -110 has negative EV');
+const good = X.parlay([{ price: 2.1, p: 0.5 }, { price: 2.1, p: 0.5 }])!; ok(good.ev > 0 && near(good.ev, 0.25 * 2.1 * 2.1 - 1), 'parlay EV is product of fair chances times payout minus 1');
+// hold
+ok(near(X.holdOf([E.toDec(-110), E.toDec(-110)]), 2 * (1 / E.toDec(-110)) - 1), 'hold of -110/-110 is about 4.76%');
+// middles
+const ev = new Map([['e1', { id: 'e1', away: 'Away', home: 'Home', sport_key: 'basketball_nba', sport_title: 'NBA', commence_time: '2026-12-12T00:00:00Z' }]]);
+const q = (book: string, market: string, name: string, point: number, price = 1.91) => ({ event_id: 'e1', market, outcome: name, book, point, price });
+const mine = new Set(['dk', 'fd']);
+const m1 = X.findMiddles([q('dk', 'spreads', 'Away', 5.5), q('fd', 'spreads', 'Home', -3.5), q('dk', 'spreads', 'Home', -5.5), q('fd', 'spreads', 'Away', 3.5)], ev, mine);
+ok(m1.length === 1 && near(m1[0].gap, 2) && m1[0].pBoth > 0.05 && m1[0].pBoth < 0.09, "spread middle: Away +5.5 vs Home -3.5 gives a 2 point window (~6-7% to land in an NBA game)");
+const m2 = X.findMiddles([q('dk', 'totals', 'Over', 220.5), q('fd', 'totals', 'Under', 222.5), q('dk', 'totals', 'Under', 220.5), q('fd', 'totals', 'Over', 222.5)], ev, mine);
+ok(m2.length === 1 && near(m2[0].gap, 2) && m2[0].a.name === 'Over', 'totals middle: Over 220.5 at one book, Under 222.5 at another');
+ok(X.findMiddles([q('dk', 'spreads', 'Away', 3.5), q('fd', 'spreads', 'Home', -3.5)], ev, mine).length === 0, 'matching numbers are not a middle');
+ok(X.findMiddles([q('dk', 'spreads', 'Away', 5.5), q('x', 'spreads', 'Home', -3.5)], ev, mine).length === 0, 'books you cannot bet at are excluded');
+// ev sanity: a 4 point window must beat a 2 point window on the same prices
+const wide = X.findMiddles([q('dk', 'totals', 'Over', 218.5), q('fd', 'totals', 'Under', 222.5)], ev, mine)[0], narrow = X.findMiddles([q('dk', 'totals', 'Over', 220.5), q('fd', 'totals', 'Under', 222.5)], ev, mine)[0];
+ok(wide.ev > narrow.ev && wide.pBoth > narrow.pBoth, 'wider window is worth more');
+// breakdown and csv
+const bets = [{ status: 'won', stake: 10, price: 2, fair_p: 0.5, kind: 'normal', sport: 'NBA' }, { status: 'lost', stake: 10, price: 2, fair_p: 0.5, kind: 'normal', sport: 'NBA' }, { status: 'open', stake: 5, price: 2, kind: 'normal', sport: 'NFL' }];
+const bd = X.breakdown(bets, (b: any) => b.sport); ok(bd.length === 1 && bd[0].n === 2 && near(bd[0].pl, 0), 'breakdown ignores open bets');
+ok(X.toCSV([{ pick: 'A, "B"', stake: 5 }]).split('\n')[1].includes('"A, ""B"""'), 'csv escapes commas and quotes');
+ok(near(X.netLoss([{ status: 'lost', stake: 25, price: 2, kind: 'normal', settled_at: new Date().toISOString() }], 30), 25), 'net loss counts recent losses');
+Deno.exit(fail ? 1 : 0);

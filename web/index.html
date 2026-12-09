@@ -17,6 +17,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+.sg button{flex:0 0 auto}
+.onb{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.onb[hidden]{display:none}.onbc{width:100%;max-width:440px;padding:22px 20px;display:grid;gap:12px}
+.onbc h2{font-size:22px}.onbc p{margin:0;font-size:15px;line-height:1.55;color:var(--mute)}.onbc .dots2{display:flex;gap:6px}.onbc .dots2 i{width:7px;height:7px;border-radius:50%;background:var(--line)}.onbc .dots2 i.on{background:var(--acc)}
+.onbc .row2{display:flex;gap:8px;justify-content:space-between;align-items:center}
+.gcard{margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--ambb);color:var(--ink);font-size:14px;line-height:1.5}.gcard.stop{background:var(--redb)}.gcard b{font-weight:700}
+.opp{margin-top:12px;padding:14px 16px;display:grid;gap:8px}.opp h3{font-size:16px}.opp .leg{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.star{background:none;border:0;font-size:20px;line-height:1;padding:4px;cursor:pointer;color:var(--mute)}.star.on{color:var(--amb)}
+.bk{display:grid;grid-template-columns:5.2em minmax(0,1fr) 3.6em;gap:8px;align-items:center;padding:8px 16px;font-size:13px}.bk .bar{height:8px;border-radius:4px;background:var(--bg2)}.bk .bar i{display:block;height:100%;border-radius:4px;background:var(--acc)}.bk.sh .bar i{background:var(--ink)}
+.cvr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.cvr b{display:block;font:700 20px "Inter Tight",sans-serif}.cvr span{font-size:12px;color:var(--mute)}
+.pll{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.bd{width:100%;border-collapse:collapse;font-size:13px}.bd td,.bd th{padding:6px 4px;text-align:right}.bd td:first-child,.bd th:first-child{text-align:left}.bd th{color:var(--mute);font-weight:600}
+
 /* VOICE work: a money app, quiet and exact
    IDEA a modern brokerage app: one dark ticket for the best bet, a clean ranked list, one tap to the book
    PICTURE the top-pick ticket: grade, price, the four numbers that matter, one Bet button
@@ -164,8 +177,10 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <section class="view" id="v-picks">
   <div class="wrap">
     <div class="ph"><h1>Best bets</h1><p id="pSub"></p></div>
+    <div id="guard"></div>
     <div class="ctl"><div class="sg" id="pType" role="group" aria-label="Bet type"></div><select class="sel" id="pSport" aria-label="Sport"></select><select class="sel" id="pSort" aria-label="Sort"></select></div>
     <div id="top"></div>
+    <div id="scan"></div>
     <div id="arbs"></div>
     <h2 class="sec" id="pHead"></h2>
     <div class="card list" id="plist"></div>
@@ -219,6 +234,7 @@ details.all[open] summary::after{transform:rotate(-135deg)}
     <div class="ph"><h1>Odds</h1><p id="bSub"></p></div>
     <div class="ctl"><div class="sg" id="bMkt" role="group" aria-label="Market"></div><select class="sel" id="bSport" aria-label="Sport"></select></div>
     <div id="boardWrap"><div id="games"></div></div>
+    <div id="booksWrap" hidden></div>
     <div id="propsWrap" hidden>
       <div class="ctl"><select class="sel" id="prGame" aria-label="Game" style="flex:1"></select></div>
       <div class="ctl" style="padding-top:4px"><div class="sg" id="prMkt" role="group" aria-label="Prop market"></div></div>
@@ -263,6 +279,7 @@ details.add summary::-webkit-details-marker{display:none}
       <p class="insight" id="insight"></p>
       <p class="insight" id="clvInsight"></p>
     </div>
+    <div id="brk"></div>
     <h2 class="sec">Bets</h2>
     <div class="card list" id="blist"></div>
     <details class="card add" style="margin-top:12px"><summary>+ Add a bet by hand</summary>
@@ -276,6 +293,7 @@ details.add summary::-webkit-details-marker{display:none}
         <button class="btn a" type="submit">Add bet</button>
       </form>
     </details>
+    <div style="margin-top:10px"><button class="btn g sm" type="button" id="csvBtn">Download bets as CSV</button></div>
     <p class="note" id="trNote"></p>
   </div>
 </section>
@@ -309,13 +327,14 @@ details.add summary::-webkit-details-marker{display:none}
       <button class="btn g sm" type="button" data-simrun="1">Run again</button>
     </div>
     <div id="lessons"></div>
+    <div style="margin-top:12px"><button class="btn g sm" type="button" data-tour="1">Replay the welcome tour</button></div>
   </div>
 </section>
 
 <section class="view" id="v-tools" hidden>
   <div class="wrap">
     <div class="ph"><h1>Tools</h1><p>Size a bet, turn a free bet into cash, or check a boost.</p></div>
-    <div class="ctl"><div class="sg" id="toolSeg" role="group" aria-label="Tool"><button type="button" data-tool="fb" aria-pressed="true">Free bet</button><button type="button" data-tool="sz" aria-pressed="false">Bet sizer</button><button type="button" data-tool="bo" aria-pressed="false">Boost</button></div></div>
+    <div class="ctl"><div class="sg" id="toolSeg" role="group" aria-label="Tool"><button type="button" data-tool="fb" aria-pressed="true">Free bet</button><button type="button" data-tool="sz" aria-pressed="false">Bet sizer</button><button type="button" data-tool="bo" aria-pressed="false">Boost</button><button type="button" data-tool="pl" aria-pressed="false">Parlay</button><button type="button" data-tool="cv" aria-pressed="false">Convert</button></div></div>
     <div class="card pad tool" id="tool-fb">
       <p class="note" style="margin:0 0 12px">A free bet only pays winnings. Bet it on a longer price and hedge the other side with cash at another book to lock in the most money.</p>
       <div class="pair"><label class="f">Free bet at<select id="fbBook"></select></label><label class="f">Amount ($)<input id="fbAmt" inputmode="decimal" value="50"></label></div>
@@ -325,6 +344,17 @@ details.add summary::-webkit-details-marker{display:none}
       <label class="f">Your price<input id="zP" inputmode="numeric" value="+110"></label>
       <div class="pair"><label class="f">Sharp line, this side<input id="zA" inputmode="numeric" value="-105"></label><label class="f">Sharp line, other side<input id="zB" inputmode="numeric" value="-115"></label></div>
       <div id="zRes"></div>
+    </div>
+    <div class="card pad tool flds" id="tool-pl" hidden>
+      <p class="note" style="margin:0 0 4px">Add legs from tonight’s board. We multiply each leg’s real win chance to show the parlay’s true edge. Parlays stack the book’s margin, so most are bad bets.</p>
+      <label class="f">Add a leg<select id="plAdd"></select></label>
+      <div id="plLegs"></div>
+      <label class="f">Stake ($)<input id="plStake" inputmode="decimal" value="10"></label>
+      <div id="plRes"></div>
+    </div>
+    <div class="card pad tool flds" id="tool-cv" hidden>
+      <label class="f">Odds or chance<input id="cvIn" inputmode="text" value="+150" placeholder="+150, -120, 2.5 or 40%"></label>
+      <div id="cvRes"></div>
     </div>
     <div class="card pad tool flds" id="tool-bo" hidden>
       <div class="pair"><label class="f">Normal odds<input id="bO" inputmode="numeric" value="+150"></label><label class="f">Boost (%)<input id="bPct" inputmode="decimal" value="30"></label></div>
@@ -361,6 +391,8 @@ details.add summary::-webkit-details-marker{display:none}
   <div class="wrap">
     <div class="ph"><h1>Settings</h1><p>Data, your sportsbooks, alerts and scoring.</p></div>
     <div id="statusCard"></div>
+    <h2 class="sec">Play it safe</h2>
+    <div class="card pad flds" id="safeCard"></div>
     <h2 class="sec">Your sportsbooks</h2>
     <div class="card grp" id="sBooks"></div>
     <p class="note" style="margin:8px 4px 0">Switch on the books you have accounts at. Set a book to Limited with its max bet, or Closed to stop getting picks there.</p>
@@ -418,5 +450,7 @@ details.add summary::-webkit-details-marker{display:none}
 </div></nav>
 <div class="toast" id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
+<div class="onb" id="onb" role="dialog" aria-modal="true" aria-label="Welcome to Fair Line" hidden><div class="onbc card" id="onbc"></div></div>
+<script>if('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>
 </html>
