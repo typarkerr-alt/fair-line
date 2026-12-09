@@ -68,10 +68,15 @@ async function syncUser(userId: string) {
   return { accounts: accounts.length, slips: slips.length, added, updated };
 }
 
+const cronOk = async (h: string | null) => {
+  if (!h) return false;
+  if (env('CRON_SECRET')) return h === env('CRON_SECRET');
+  try { const { data } = await sb.rpc('check_cron_secret', { s: h }); return data === true; } catch (_) { return false; }
+};
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const action = new URL(req.url).searchParams.get('action') || 'status';
-  const isCron = !!env('CRON_SECRET') && req.headers.get('x-cron-secret') === env('CRON_SECRET');
+  const isCron = await cronOk(req.headers.get('x-cron-secret'));
   let user: Row | null = null;
   if (!isCron) {
     const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

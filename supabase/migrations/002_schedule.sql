@@ -1,16 +1,22 @@
--- Schedules the backend. Before running, replace:
---   YOUR_PROJECT_REF  → from your project URL, https://YOUR_PROJECT_REF.supabase.co
---   YOUR_CRON_SECRET  → the same random string you set as the CRON_SECRET function secret
+-- Schedules the backend (ready to run as is).
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
-select vault.create_secret('YOUR_CRON_SECRET', 'fairline_cron_secret');
+-- the scheduler's shared secret is generated here and never leaves the database
+select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'fairline_cron_secret')
+where not exists (select 1 from vault.decrypted_secrets where name = 'fairline_cron_secret');
+create or replace function public.check_cron_secret(s text) returns boolean
+language sql stable security definer set search_path = public, vault as $$
+  select exists (select 1 from vault.decrypted_secrets where name = 'fairline_cron_secret' and decrypted_secret = s);
+$$;
+revoke all on function public.check_cron_secret(text) from public, anon, authenticated;
+grant execute on function public.check_cron_secret(text) to service_role;
 
 -- Odds: every 2 minutes the function decides whether a pull is due (most runs cost nothing).
 select cron.schedule('fairline-pull', '*/2 * * * *', $$
   select net.http_post(
-    url := 'https://YOUR_PROJECT_REF.supabase.co/functions/v1/pull-odds',
+    url := 'https://qyvlyalbmjvvvbgijxjj.supabase.co/functions/v1/pull-odds',
     headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',(select decrypted_secret from vault.decrypted_secrets where name = 'fairline_cron_secret')),
     body := '{}'::jsonb, timeout_milliseconds := 120000);
 $$);
@@ -18,7 +24,7 @@ $$);
 -- Linked sportsbooks: pull everyone's new bets every 30 minutes (does nothing until SharpSports keys are set).
 select cron.schedule('fairline-sync-books', '7,37 * * * *', $$
   select net.http_post(
-    url := 'https://YOUR_PROJECT_REF.supabase.co/functions/v1/sportsbooks?action=sync-all',
+    url := 'https://qyvlyalbmjvvvbgijxjj.supabase.co/functions/v1/sportsbooks?action=sync-all',
     headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',(select decrypted_secret from vault.decrypted_secrets where name = 'fairline_cron_secret')),
     body := '{}'::jsonb, timeout_milliseconds := 120000);
 $$);
