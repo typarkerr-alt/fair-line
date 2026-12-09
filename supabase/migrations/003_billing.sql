@@ -17,12 +17,15 @@ create policy "own read" on public.subscriptions for select to authenticated usi
 
 create or replace function public.has_access() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.admins where user_id = auth.uid())
+  select not coalesce((select require_subscription from public.app_config where id = 1), false)
+      or exists (select 1 from public.admins where user_id = auth.uid())
       or exists (select 1 from public.subscriptions
                  where user_id = auth.uid() and status in ('trialing','active')
                    and (current_period_end is null or current_period_end > now() - interval '2 days'));
 $$;
 grant execute on function public.has_access() to authenticated;
+
+alter table public.app_config add column if not exists require_subscription boolean not null default false;  -- billing is OFF until you set this true
 
 -- shared odds now require access
 do $$
