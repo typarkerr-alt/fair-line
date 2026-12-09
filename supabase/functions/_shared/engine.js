@@ -25,7 +25,8 @@ export const BOOKS = {
 };
 // How much each book counts toward the fair line. Unlisted books count 1.
 export const SHARP_W = { pinnacle: 4, circasports: 3, novig: 3, prophetx: 2, lowvig: 2, betonlineag: 2 };
-export const DEFAULT_MY_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'fanatics', 'betrivers', 'espnbet', 'hardrockbet', 'hardrockbet_az'];
+export const DEFAULT_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'fanatics', 'betrivers', 'espnbet', 'hardrockbet', 'ballybet', 'betparx'];
+export const DEFAULT_MY_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'fanatics', 'betrivers', 'espnbet', 'hardrockbet'];
 export const DEFAULT_SHARP_BOOKS = ['pinnacle', 'circasports', 'lowvig', 'betonlineag', 'novig'];
 export const bookName = k => (BOOKS[k] && BOOKS[k][0]) || k;
 export const bookAbbr = k => (BOOKS[k] && BOOKS[k][1]) || String(k).replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
@@ -291,6 +292,7 @@ export const clvOf = (price, closingFair) => price * closingFair - 1;
 
 /* ---------- bet results ---------- */
 export function betPL(b) {
+  if (b.pl !== null && b.pl !== undefined && b.status !== 'open') return Number(b.pl); // the sportsbook's own number, when synced
   const free = b.kind === 'free_bet';
   if (b.status === 'won') return b.stake * (b.price - 1);
   if (b.status === 'lost') return free ? 0 : -b.stake;
@@ -298,3 +300,53 @@ export function betPL(b) {
 }
 export function betEV(b) { return b.kind === 'free_bet' ? b.fair_p * b.stake * (b.price - 1) : b.stake * (b.fair_p * b.price - 1); }
 export function betVar(b) { const win = b.stake * (b.price - 1), lose = b.kind === 'free_bet' ? 0 : -b.stake; return b.fair_p * (1 - b.fair_p) * (win - lose) ** 2; }
+
+/* ---------- linked sportsbooks (SharpSports BetSync) ---------- */
+// Match a sportsbook's display name to our book key ("BetMGM" -> betmgm, "Caesars Sportsbook" -> williamhill_us).
+export function bookKeyFromName(name) {
+  const n = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!n) return null;
+  for (const [k, v] of Object.entries(BOOKS)) {
+    const m = v[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (n === m || n.startsWith(m) || m.startsWith(n)) return k;
+  }
+  if (n.includes('caesars') || n.includes('williamhill')) return 'williamhill_us';
+  if (n.includes('espn') || n.includes('thescore')) return 'espnbet';
+  if (n.includes('hardrock')) return 'hardrockbet';
+  return null;
+}
+const SLIP_OUTCOME = { win: 'won', halfwin: 'won', loss: 'lost', halfloss: 'lost', push: 'push', void: 'push', cashout: 'push' };
+// One SharpSports betSlip -> one row for our bets table.
+export function fromSharpSlip(s) {
+  const legs = Array.isArray(s.bets) ? s.bets : [];
+  const leg = legs[0] || {};
+  const am = Number(s.oddsAmerican ?? leg.oddsAmerican);
+  if (!Number.isFinite(am) || Math.abs(am) < 100) return null;
+  const price = toDec(am);
+  const ev = leg.event || {};
+  const bookName = (s.book && s.book.name) || '';
+  const parlay = s.type === 'parlay' || legs.length > 1;
+  const pick = parlay ? `Parlay (${legs.length} legs)` : (leg.bookDescription || [leg.position, leg.line].filter(x => x !== null && x !== undefined && x !== '').join(' ') || 'Bet');
+  const done = s.status === 'completed';
+  return {
+    source: 'sportsbook', external_id: String(s.id),
+    created_at: s.timePlaced || new Date().toISOString(),
+    pick, game: parlay ? legs.map(l => (l.event && l.event.name) || '').filter(Boolean).join(' + ').slice(0, 200) : (ev.name || ''),
+    event_start: ev.startTime || null,
+    book: bookKeyFromName(bookName) || bookName,
+    price, fair_p: 1 / price, // no edge assumed unless it matches a pick you logged
+    stake: Number(s.atRisk || 0) / 100,
+    kind: parlay ? 'parlay' : s.adjusted && s.adjusted.atRisk === 0 ? 'free_bet' : s.adjusted && s.adjusted.odds ? 'boost' : 'normal',
+    status: done ? SLIP_OUTCOME[s.outcome] || 'push' : 'open',
+    pl: done && s.netProfit !== null && s.netProfit !== undefined ? Number(s.netProfit) / 100 : null,
+    settled_at: done ? s.timeClosed || s.dateClosed || null : null,
+    auto_settled: done,
+  };
+}
+// A synced slip that is really a pick you logged in the app: same book, about the same price, placed within a day.
+export function matchLogged(row, logged) {
+  const t = Date.parse(row.created_at);
+  const lastWords = String(row.game || '').toLowerCase();
+  return logged.find(b => b.source === 'pick' && !b.external_id && b.book === row.book && Math.abs(Number(b.price) - row.price) < 0.03 &&
+    Math.abs(t - Date.parse(b.created_at)) < 864e5 && (!b.game || b.game.split(' at ').every(team => lastWords.includes(short(team).toLowerCase())))) || null;
+}

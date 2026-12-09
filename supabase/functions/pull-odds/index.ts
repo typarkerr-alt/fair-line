@@ -1,10 +1,10 @@
 // Fair Line — pull-odds
-// Called every 2 minutes by pg_cron (see migrations/002_schedule.sql), and by the app's
-// "Pull now" and "Send test alert" buttons. Each run, when a pull is due, it:
-//   1. pulls game lines for your sports, then player props for games starting soon
+// Called every 2 minutes by pg_cron (migrations/002_schedule.sql) and by the app's "Pull now" and
+// "Send test alert" buttons. When a pull is due it:
+//   1. pulls game lines for the app's sports, then player props for games starting soon
 //   2. stores every price change (line movement) and the fair line over time
-//   3. scores every bet at your books, flags stale lines and arbitrage, saves picks
-//   4. pushes new top picks to your phone through ntfy
+//   3. scores the whole market, flags stale lines and arbitrage, saves picks
+//   4. scores again for each user who turned on alerts (their books, limits, thresholds) and pushes new ones
 //   5. records closing line value for bets whose games have started
 //   6. settles finished moneyline, spread and total bets from final scores
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -35,7 +35,6 @@ async function odds(path: string, params: Record<string, string>) {
   if (!r.ok) throw new Error(`Odds API ${r.status} on ${path}: ${(await r.text()).slice(0, 160)}`);
   return r.json();
 }
-
 async function must<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
   const { data, error } = await p;
   if (error) throw new Error(JSON.stringify(error));
@@ -47,7 +46,6 @@ async function upsert(table: string, rows: Row[], onConflict: string) {
 async function insert(table: string, rows: Row[]) {
   for (let i = 0; i < rows.length; i += 500) await must(sb.from(table).insert(rows.slice(i, i + 500)));
 }
-// Read every row, 1000 at a time.
 async function all(build: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: unknown }>) {
   const out: Row[] = [];
   for (let f = 0; ; f += 1000) {
@@ -59,8 +57,7 @@ async function all(build: (from: number, to: number) => PromiseLike<{ data: Row[
 }
 const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-async function notify(title: string, message: string, click?: string | null) {
-  const topic = env('NTFY_TOPIC');
+async function notify(topic: string | null, title: string, message: string, click?: string | null) {
   if (!topic) return false;
   const app = env('APP_URL');
   const r = await fetch('https://ntfy.sh/', {
@@ -75,7 +72,6 @@ async function notify(title: string, message: string, click?: string | null) {
   return r.ok;
 }
 
-// Save quotes, log every price that changed, and drop prices a book no longer offers.
 async function storeQuotes(eventIds: string[], markets: string[], quotes: Row[], at: string) {
   if (!eventIds.length) return;
   const existing: Row[] = [];
@@ -95,8 +91,14 @@ async function storeQuotes(eventIds: string[], markets: string[], quotes: Row[],
   for (const ids of chunks(eventIds, 40)) await must(sb.from('prices').delete().in('event_id', ids).in('market', markets).lt('seen_at', at));
 }
 
+const userCfg = (u: Row, limits: Row[], now: number) => ({
+  devig: u.devig, weighting: u.weighting, myBooks: new Set(u.my_books || []),
+  limits: Object.fromEntries(limits.filter(l => l.user_id === u.user_id).map(l => [l.book, l])),
+  minEv: Number(u.min_ev), minConf: Number(u.min_conf), bankroll: Number(u.bankroll), kelly: Number(u.kelly), cap: Number(u.cap), now,
+});
+
 async function run(force: boolean) {
-  const cfg = await must(sb.from('settings').select('*').eq('id', 1).single()) as Row;
+  const cfg = await must(sb.from('app_config').select('*').eq('id', 1).single()) as Row;
   const now = Date.now(), at = new Date(now).toISOString();
   const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -109,8 +111,8 @@ async function run(force: boolean) {
   }
 
   const notes: string[] = [];
-  const myBooks: string[] = cfg.my_books || [];
-  const books = [...new Set([...myBooks, ...(cfg.sharp_books || [])])];
+  const softBooks: string[] = cfg.books || E.DEFAULT_BOOKS;
+  const books = [...new Set([...softBooks, ...(cfg.sharp_books || [])])];
 
   // 1. game lines
   for (const sport of cfg.sports || []) {
@@ -123,10 +125,10 @@ async function run(force: boolean) {
     } catch (e) { notes.push(String((e as Error).message || e)); }
   }
 
-  // 1b. player props for games starting soon (props are priced per game, so this is the costly part)
+  // 1b. player props for games starting soon (priced per game, so the costly part)
   if (cfg.props_on) {
     const evs = await must(sb.from('events').select('id,sport_key,commence_time,props_pulled_at').gt('commence_time', at).lt('commence_time', iso(now + Number(cfg.props_window_hours) * 36e5)).order('commence_time').limit(cfg.props_max_events)) as Row[];
-    const propBooks = [...new Set([...myBooks, 'pinnacle', 'novig'])].slice(0, 10);
+    const propBooks = [...new Set([...softBooks.slice(0, 8), 'pinnacle', 'novig'])].slice(0, 10);
     for (const ev of evs) {
       const mk = (E.PROP_MARKETS as Record<string, string[]>)[ev.sport_key];
       if (!mk) continue;
@@ -140,19 +142,14 @@ async function run(force: boolean) {
     }
   }
 
-  // 2–3. score everything for games that haven't finished
+  // 2–3. score the whole market (every soft book counts as bettable here)
   const evRows = await all((f, t) => sb.from('events').select('*').gt('commence_time', iso(now - 4.5 * 36e5)).range(f, t));
   const evMap = new Map(evRows.map(e => [e.id, e]));
   const prices: Row[] = [];
   for (const ids of chunks([...evMap.keys()], 40)) prices.push(...await all((f, t) => sb.from('prices').select('*').in('event_id', ids).range(f, t)));
-  const limitsRows = await must(sb.from('book_limits').select('*')) as Row[];
-  const ecfg = {
-    devig: cfg.devig, weighting: cfg.weighting, myBooks: new Set(myBooks),
-    limits: Object.fromEntries(limitsRows.map(l => [l.book, l])),
-    minEv: Number(cfg.min_ev), minConf: Number(cfg.min_conf), bankroll: Number(cfg.bankroll), kelly: Number(cfg.kelly), cap: Number(cfg.cap), now,
-  };
   const groups = E.groupQuotes(prices, evMap);
-  const { picks, arbs, fairs } = E.computePicks(groups, ecfg);
+  const market = { devig: 'power', weighting: 'sharp', myBooks: new Set(softBooks), limits: {}, minEv: 0.005, minConf: 0.5, bankroll: 1000, kelly: 0.25, cap: 0.03, now };
+  const { picks, arbs, fairs } = E.computePicks(groups, market);
 
   // fair line over time: log a point whenever it moves 0.2 points or more
   const latest = new Map<string, Row>();
@@ -161,10 +158,16 @@ async function run(force: boolean) {
   await insert('fair_history', moved.map((x: Row) => ({ fkey: x.fkey, event_id: x.event_id, fair: x.fair, at })));
   await upsert('fair_latest', moved.map((x: Row) => ({ fkey: x.fkey, event_id: x.event_id, fair: x.fair, at })), 'fkey');
 
-  // stale lines: the fair line moved our way after this book last changed its price
+  // each alerting user's own picks
+  const users = await must(sb.from('user_settings').select('*').not('ntfy_topic', 'is', null).neq('alert_grade', 'off')) as Row[];
+  const limits = users.length ? await must(sb.from('book_limits').select('*').in('user_id', users.map(u => u.user_id))) as Row[] : [];
+  const perUser = users.map(u => ({ u, ...E.computePicks(groups, userCfg(u, limits, now)) }));
+
+  // stale lines: the fair line moved our way after the book last changed its price
+  const ids = [...new Set([...picks.map((p: Row) => p.id), ...perUser.flatMap(x => x.picks.map((p: Row) => p.id))])];
   const hist = new Map<string, Row[]>();
-  for (const ids of chunks(picks.map((p: Row) => p.id), 40)) {
-    for (const r of await all((f, t) => sb.from('fair_history').select('fkey,fair,at').in('fkey', ids).gt('at', iso(now - 6 * 36e5)).order('at').range(f, t))) {
+  for (const c of chunks(ids, 40)) {
+    for (const r of await all((f, t) => sb.from('fair_history').select('fkey,fair,at').in('fkey', c).gt('at', iso(now - 6 * 36e5)).order('at').range(f, t))) {
       if (!hist.has(r.fkey)) hist.set(r.fkey, []);
       hist.get(r.fkey)!.push(r);
     }
@@ -172,33 +175,35 @@ async function run(force: boolean) {
   E.markStale(picks, hist, now);
 
   const keep = ['id', 'kind', 'event_id', 'sport_key', 'sport_title', 'market', 'outcome', 'point', 'label', 'game', 'commence_time', 'book', 'price', 'link', 'changed', 'fair_p', 'fair_all', 'se', 'ev', 'conf', 'grade', 'stake', 'books', 'stale', 'move', 'score', 'profit', 'legs'];
-  const pickRows = [...picks.slice(0, 300), ...arbs].map((p: Row) => ({ ...Object.fromEntries(keep.map(k => [k, p[k] ?? null])), stale: !!p.stale, move: p.move ?? 0, active: true, updated_at: at }));
+  const pickRows = [...picks.slice(0, 400), ...arbs].map((p: Row) => ({ ...Object.fromEntries(keep.map(k => [k, p[k] ?? null])), stale: !!p.stale, move: p.move ?? 0, active: true, updated_at: at }));
   await upsert('picks', pickRows, 'id');
   await must(sb.from('picks').update({ active: false }).eq('active', true).lt('updated_at', at));
 
-  // 4. alerts
+  // 4. alerts, per user
   let sent = 0;
-  const th = cfg.alert_grade === 'off' ? 99 : E.GRADE_RANK[cfg.alert_grade as 'A'];
-  const cands: Row[] = [
-    ...(cfg.alert_arbs ? arbs : []),
-    ...picks.filter((p: Row) => E.GRADE_RANK[p.grade as 'A'] >= th || (cfg.alert_stale && p.stale && E.GRADE_RANK[p.grade as 'A'] >= 2)),
-  ];
-  if (cands.length) {
-    const keyOf = (c: Row) => c.kind === 'arb' ? c.id + '|' + c.legs.map((l: Row) => l.price).join('/') : c.id + '|' + c.price + '|' + c.grade + (c.stale ? '|stale' : ''); // re-alert when a pick upgrades or turns stale
-    const keys = cands.map(keyOf);
-    const done = new Set((await must(sb.from('alerts_sent').select('key').in('key', keys)) as Row[]).map(r => r.key));
+  for (const { u, picks: up, arbs: ua } of perUser) {
+    E.markStale(up, hist, now);
+    const th = E.GRADE_RANK[u.alert_grade as 'A'] ?? 99;
+    const cands: Row[] = [
+      ...(u.alert_arbs ? ua : []),
+      ...up.filter((p: Row) => E.GRADE_RANK[p.grade as 'A'] >= th || (u.alert_stale && p.stale && E.GRADE_RANK[p.grade as 'A'] >= 2)),
+    ];
+    if (!cands.length) continue;
+    const keyOf = (c: Row) => u.user_id + '|' + (c.kind === 'arb' ? c.id + '|' + c.legs.map((l: Row) => l.price).join('/') : c.id + '|' + c.price + '|' + c.grade + (c.stale ? '|stale' : ''));
+    const done = new Set((await must(sb.from('alerts_sent').select('key').in('key', cands.map(keyOf))) as Row[]).map(r => r.key));
+    let n = 0;
     for (const c of cands) {
       const k = keyOf(c);
-      if (done.has(k) || sent >= 5) continue;
+      if (done.has(k) || n >= 5) continue;
       const ok = c.kind === 'arb'
-        ? await notify(`Sure profit +${(c.profit * 100).toFixed(2)}%`, c.legs.map((l: Row) => `${l.label} ${E.fAm(l.price)} at ${E.bookName(l.book)} (${Math.round(l.share * 100)}%)`).join('\n') + `\n${c.game}`, c.legs[0].link)
-        : await notify(`${c.stale ? 'Stale line · ' : ''}Grade ${c.grade}: ${c.label} ${E.fAm(c.price)}`, `${E.bookName(c.book)} · EV +${(c.ev * 100).toFixed(1)}% · ${Math.round(c.conf * 100)}% confidence · bet $${c.stake}\n${c.game}`, c.link);
-      if (ok) { sent++; await must(sb.from('alerts_sent').upsert({ key: k, sent_at: at })); }
+        ? await notify(u.ntfy_topic, `Sure profit +${(c.profit * 100).toFixed(2)}%`, c.legs.map((l: Row) => `${l.label} ${E.fAm(l.price)} at ${E.bookName(l.book)} (${Math.round(l.share * 100)}%)`).join('\n') + `\n${c.game}`, c.legs[0].link)
+        : await notify(u.ntfy_topic, `${c.stale ? 'Stale line · ' : ''}Grade ${c.grade}: ${c.label} ${E.fAm(c.price)}`, `${E.bookName(c.book)} · EV +${(c.ev * 100).toFixed(1)}% · ${Math.round(c.conf * 100)}% confidence · bet $${c.stake}\n${c.game}`, c.link);
+      if (ok) { n++; sent++; await must(sb.from('alerts_sent').upsert({ key: k, sent_at: at })); }
     }
   }
 
   // 5. closing line value for bets whose games have started
-  const needClv = await must(sb.from('bets').select('id,event_id,market,outcome,book,price,event_start').eq('clv_checked', false).lte('event_start', at).not('event_id', 'is', null).limit(40)) as Row[];
+  const needClv = await must(sb.from('bets').select('id,event_id,market,outcome,book,price,event_start').eq('clv_checked', false).lte('event_start', at).not('event_id', 'is', null).limit(60)) as Row[];
   for (const b of needClv) {
     const fh = await must(sb.from('fair_history').select('fair').eq('fkey', E.fairKey(b.event_id, b.market, b.outcome)).lte('at', b.event_start).order('at', { ascending: false }).limit(1)) as Row[];
     const ph = await must(sb.from('price_history').select('price').eq('event_id', b.event_id).eq('market', b.market).eq('outcome', b.outcome).eq('book', b.book).lte('at', b.event_start).order('at', { ascending: false }).limit(1)) as Row[];
@@ -211,7 +216,7 @@ async function run(force: boolean) {
   // 6. settle finished game-line bets from scores, at most every 30 minutes
   let settled = 0;
   if (!cfg.last_scores_at || now - Date.parse(cfg.last_scores_at) > 30 * 60e3) {
-    const open = await must(sb.from('bets').select('*').eq('status', 'open').in('market', E.MAIN_MARKETS).lt('event_start', iso(now - 2 * 36e5)).gt('event_start', iso(now - 3 * 864e5))) as Row[];
+    const open = await must(sb.from('bets').select('*').eq('status', 'open').neq('source', 'sportsbook').in('market', E.MAIN_MARKETS).lt('event_start', iso(now - 2 * 36e5)).gt('event_start', iso(now - 3 * 864e5))) as Row[];
     for (const sport of [...new Set(open.map(b => b.sport_key).filter(Boolean))]) {
       try {
         const scores = await odds(`/sports/${sport}/scores/`, { daysFrom: '3' }) as Row[];
@@ -222,7 +227,7 @@ async function run(force: boolean) {
         }
       } catch (e) { notes.push(String((e as Error).message || e)); }
     }
-    await must(sb.from('settings').update({ last_scores_at: at }).eq('id', 1));
+    await must(sb.from('app_config').update({ last_scores_at: at }).eq('id', 1));
   }
 
   const log = { at, credits_used: credits.used, credits_remaining: credits.remaining, events: evMap.size, picks: picks.length, arbs: arbs.length, alerts: sent, note: notes.join(' | ').slice(0, 900) || (settled ? `Settled ${settled} bet(s)` : null) };
@@ -232,18 +237,25 @@ async function run(force: boolean) {
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  // Allowed callers: the cron job (shared secret) or a signed-in app user.
-  let ok = !!env('CRON_SECRET') && req.headers.get('x-cron-secret') === env('CRON_SECRET');
-  if (!ok) {
+  // Callers: the cron job (shared secret) or a signed-in user. Pulling on demand is for admins only.
+  const isCron = !!env('CRON_SECRET') && req.headers.get('x-cron-secret') === env('CRON_SECRET');
+  let user: Row | null = null;
+  if (!isCron) {
     const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    if (tok) { const { data } = await sb.auth.getUser(tok); ok = !!data?.user; }
+    if (tok) { const { data } = await sb.auth.getUser(tok); user = data?.user ?? null; }
+    if (!user) return json({ error: 'unauthorized' }, 401);
   }
-  if (!ok) return json({ error: 'unauthorized' }, 401);
   const action = new URL(req.url).searchParams.get('action') || 'cron';
   try {
     if (action === 'test-alert') {
-      const sentOk = await notify('Fair Line test', 'Alerts are working. Top picks and sure-profit bets will show up here.');
-      return json({ sent: sentOk, reason: sentOk ? null : env('NTFY_TOPIC') ? 'ntfy refused the message' : 'NTFY_TOPIC secret is not set' });
+      if (!user) return json({ error: 'sign in first' }, 400);
+      const s = await must(sb.from('user_settings').select('ntfy_topic').eq('user_id', user.id).single()) as Row;
+      const ok = await notify(s?.ntfy_topic, 'Fair Line test', 'Alerts are working. Top picks and sure-profit bets will show up here.');
+      return json({ sent: ok, reason: ok ? null : s?.ntfy_topic ? 'ntfy refused the message' : 'Add your ntfy topic in Settings first' });
+    }
+    if (user) {
+      const adm = await must(sb.from('admins').select('user_id').eq('user_id', user.id)) as Row[];
+      if (!adm.length) return json({ error: 'only an admin can pull odds on demand' }, 403);
     }
     return json(await run(action === 'pull'));
   } catch (e) {

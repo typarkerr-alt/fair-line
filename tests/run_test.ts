@@ -32,7 +32,10 @@ globalThis.fetch = (async (input: any, init?: any) => {
   return realFetch(input, init);
 }) as typeof fetch;
 
-DB.settings = [{ id: 1, bankroll: 1000, kelly: 0.25, cap: 0.03, min_ev: 0.01, min_conf: 0.6, devig: 'power', weighting: 'sharp', my_books: E.DEFAULT_MY_BOOKS, sharp_books: E.DEFAULT_SHARP_BOOKS, sports: ['basketball_nba', 'icehockey_nhl', 'americanfootball_nfl'], props_on: true, props_window_hours: 3, props_max_events: 6, props_minutes: 10, poll_minutes_near: 5, poll_minutes_far: 30, paused: false, alert_grade: 'B', alert_arbs: true, alert_stale: true, last_scores_at: null }];
+DB.app_config = [{ id: 1, books: E.DEFAULT_BOOKS, sharp_books: E.DEFAULT_SHARP_BOOKS, sports: ['basketball_nba', 'icehockey_nhl', 'americanfootball_nfl'], props_on: true, props_window_hours: 3, props_max_events: 6, props_minutes: 10, poll_minutes_near: 5, poll_minutes_far: 30, paused: false, last_scores_at: null }];
+const user = (id: string, topic: string | null, extra = {}) => ({ user_id: id, bankroll: 1000, kelly: 0.25, cap: 0.03, min_ev: 0.01, min_conf: 0.6, devig: 'power', weighting: 'sharp', my_books: E.DEFAULT_MY_BOOKS, alert_grade: 'B', alert_arbs: true, alert_stale: true, ntfy_topic: topic, ...extra });
+DB.user_settings = [user('u1', 'topic-admin'), user('u2', 'topic-member', { my_books: ['fanduel', 'draftkings'], alert_grade: 'A' }), user('u3', null)];
+DB.admins = [{ user_id: 'u1' }];
 
 await import('../supabase/functions/pull-odds/index.ts');
 const call = async (action = '', headers: Record<string, string> = { 'x-cron-secret': 's3cret' }) => {
@@ -43,7 +46,8 @@ const ok = (c: boolean, msg: string) => { console.log((c ? 'PASS ' : 'FAIL ') + 
 
 // auth
 ok((await call('', {})).status === 401, 'rejects calls without the cron secret or a user token');
-ok((await call('test-alert', { authorization: 'Bearer good-user-token' })).body.sent === true, 'signed-in user can send a test alert');
+ok((await call('test-alert', { authorization: 'Bearer member-token' })).body.sent === true && pushes.at(-1).topic === 'topic-member', 'a user\'s test alert goes to their own topic');
+ok((await call('pull', { authorization: 'Bearer member-token' })).status === 403, 'only admins can pull on demand');
 pushes.length = 0;
 
 // pull 1
@@ -54,7 +58,10 @@ ok(calls.some(c => c.includes('/events/')), 'pulls props for games starting soon
 ok(DB.prices.length > 1000, `stores current prices (${DB.prices.length})`);
 ok(DB.price_history.length === DB.prices.length, 'logs every first price into history');
 ok(DB.picks.filter(p => p.active && p.kind === 'ev').length > 5, `saves picks (${DB.picks.filter(p => p.active && p.kind === 'ev').length}) and arbs (${DB.picks.filter(p => p.active && p.kind === 'arb').length})`);
-ok(pushes.length > 0 && pushes.length <= 5, `sends at most 5 alerts (${pushes.length}): ` + pushes.map(p => p.title).join(' | '));
+const adminPush = pushes.filter(p => p.topic === 'topic-admin'), memberPush = pushes.filter(p => p.topic === 'topic-member');
+ok(adminPush.length > 0 && adminPush.length <= 5, `admin gets up to 5 alerts (${adminPush.length}): ` + adminPush.map(p => p.title).join(' | '));
+ok(memberPush.every(p => /Sure profit|Grade A/.test(p.title) && !/Fanatics|theScore|Caesars|BetRivers|Hard Rock|BetMGM/.test(p.message)), `member alerts follow their own books and grade (${memberPush.length})`);
+ok(!pushes.some(p => !p.topic), 'users without a topic get nothing');
 
 // not due yet
 calls.length = 0;
@@ -79,7 +86,7 @@ console.log('pull 3:', JSON.stringify(r3.body));
 ok(DB.price_history.length - histBefore === 10, `logs only changed prices (${DB.price_history.length - histBefore})`);
 const stale = DB.picks.find(p => p.active && p.stale);
 ok(!!stale && stale.book === 'espnbet' && stale.label === 'Cardinals ML' && Math.abs(stale.price - espn) < 1e-9, 'flags theScore Bet Cardinals ML as a stale line' + (stale ? ` (moved ${(stale.move * 100).toFixed(1)} pts, ${stale.grade})` : ''));
-ok(pushes.some(p => /Stale line/.test(p.title)), 'alerts on the stale line');
+ok(pushes.some(p => /Stale line/.test(p.title) && p.topic === 'topic-admin'), 'alerts the admin on the stale line');
 ok(DB.alerts_sent.length > 0, 'remembers sent alerts');
 pushes.length = 0;
 await call('pull');
@@ -92,25 +99,24 @@ const fk = E.fairKey(suns.id, 'h2h', 'Phoenix Suns');
 DB.fair_history.push({ id: 9e6, fkey: fk, event_id: suns.id, fair: 0.47, at: new Date(Date.now() - 3.2 * 36e5).toISOString() });
 DB.price_history.push({ id: 9e6 + 1, event_id: suns.id, market: 'h2h', outcome: 'Phoenix Suns', book: 'draftkings', price: 2.2, at: new Date(Date.now() - 3.2 * 36e5).toISOString() });
 DB.bets = [
-  { id: 'b1', event_id: suns.id, sport_key: 'basketball_nba', event_start: start, market: 'h2h', outcome: 'Phoenix Suns', point: null, pick: 'Suns ML', book: 'draftkings', price: 2.25, fair_p: 0.46, stake: 10, kind: 'normal', status: 'open', clv_checked: false },
-  { id: 'b2', event_id: suns.id, sport_key: 'basketball_nba', event_start: start, market: 'totals', outcome: 'Over', point: 229.5, pick: 'Over 229.5', book: 'fanduel', price: 1.91, fair_p: 0.5, stake: 10, kind: 'normal', status: 'open', clv_checked: false },
+  { id: 'b1', user_id: 'u1', source: 'pick', event_id: suns.id, sport_key: 'basketball_nba', event_start: start, market: 'h2h', outcome: 'Phoenix Suns', point: null, pick: 'Suns ML', book: 'draftkings', price: 2.25, fair_p: 0.46, stake: 10, kind: 'normal', status: 'open', clv_checked: false },
+  { id: 'b2', user_id: 'u1', source: 'manual', event_id: suns.id, sport_key: 'basketball_nba', event_start: start, market: 'totals', outcome: 'Over', point: 229.5, pick: 'Over 229.5', book: 'fanduel', price: 1.91, fair_p: 0.5, stake: 10, kind: 'normal', status: 'open', clv_checked: false },
 ];
 scores = [{ id: suns.id, completed: true, home_team: 'Phoenix Suns', away_team: 'Denver Nuggets', scores: [{ name: 'Phoenix Suns', score: '118' }, { name: 'Denver Nuggets', score: '109' }] }];
-DB.settings[0].last_scores_at = null;
+DB.app_config[0].last_scores_at = null;
 await call('pull');
 const b1 = DB.bets.find(b => b.id === 'b1')!, b2 = DB.bets.find(b => b.id === 'b2')!;
 ok(Math.abs(b1.clv - (2.25 * 0.47 - 1)) < 1e-9 && b1.closing_price === 2.2, `records CLV ${(b1.clv * 100).toFixed(2)}% and closing price for the Suns bet`);
 ok(b1.status === 'won' && b2.status === 'lost' && b1.auto_settled, 'auto-settles Suns ML as won and Over 229.5 (227 total) as lost');
 
 // book limits
-DB.book_limits = [{ book: 'espnbet', status: 'closed' }, { book: 'williamhill_us', status: 'limited', max_stake: 2 }];
+DB.book_limits = [{ user_id: 'u1', book: 'espnbet', status: 'closed' }];
+DB.alerts_sent = []; pushes.length = 0;
 await call('pull');
-const act = DB.picks.filter(p => p.active && p.kind === 'ev');
-ok(!act.some(p => p.book === 'espnbet'), 'closed book gets no picks');
-ok(act.filter(p => p.book === 'williamhill_us').every(p => p.stake <= 2), 'limited book stakes stay under its max bet');
+ok(!pushes.filter(p => p.topic === 'topic-admin').some(p => /theScore/.test(p.message)), 'a book the user marked closed never appears in their alerts');
 
 // paused
-DB.settings[0].paused = true;
+DB.app_config[0].paused = true;
 ok((await call()).body.skipped === 'paused', 'pausing stops scheduled pulls');
 console.log('done');
 Deno.exit(Deno.exitCode ?? 0);

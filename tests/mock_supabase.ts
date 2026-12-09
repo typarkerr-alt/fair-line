@@ -3,8 +3,8 @@
 type Row = Record<string, any>;
 export const DB: Record<string, Row[]> = {};
 const KEYS: Record<string, string[]> = {
-  settings: ['id'], events: ['id'], prices: ['event_id', 'market', 'outcome', 'book'], fair_latest: ['fkey'],
-  picks: ['id'], book_limits: ['book'], alerts_sent: ['key'], bets: ['id'],
+  settings: ['id'], app_config: ['id'], user_settings: ['user_id'], admins: ['user_id'], linked_accounts: ['user_id', 'account_id'], events: ['id'], prices: ['event_id', 'market', 'outcome', 'book'], fair_latest: ['fkey'],
+  picks: ['id'], book_limits: ['user_id', 'book'], alerts_sent: ['key'], bets: ['id'],
 };
 let seq = 1;
 const DEFAULTS: Record<string, () => Row> = {
@@ -24,6 +24,8 @@ class Q {
   constructor(t: string) { this.t = t; DB[t] = DB[t] || []; }
   select(_c = '*', o: any = {}) { if (this.op === 'select') this.opts = o; else this.ret = true; return this; }
   eq(k: string, v: any) { this.f.push(r => r[k] === v); return this; }
+  neq(k: string, v: any) { this.f.push(r => r[k] !== v); return this; }
+  gte(k: string, v: any) { this.f.push(r => r[k] != null && cmp(r[k], v) >= 0); return this; }
   in(k: string, vs: any[]) { const s = new Set(vs); this.f.push(r => s.has(r[k])); return this; }
   gt(k: string, v: any) { this.f.push(r => r[k] != null && cmp(r[k], v) > 0); return this; }
   lt(k: string, v: any) { this.f.push(r => r[k] != null && cmp(r[k], v) < 0); return this; }
@@ -66,5 +68,5 @@ class Q {
   then(res: any, rej: any) { try { return Promise.resolve(this.exec()).then(res, rej); } catch (e) { return Promise.reject(e).then(res, rej); } }
 }
 export function createClient(_u: string, _k: string, _o?: any) {
-  return { from: (t: string) => new Q(t), auth: { getUser: async (tok: string) => ({ data: { user: tok === 'good-user-token' ? { id: 'u1' } : null } }) } };
+  return { from: (t: string) => new Q(t), auth: { getUser: async (tok: string) => ({ data: { user: tok === 'good-user-token' ? { id: 'u1' } : tok === 'member-token' ? { id: 'u2' } : null } }) } };
 }
