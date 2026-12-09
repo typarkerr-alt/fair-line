@@ -1,0 +1,121 @@
+/* Fair Line app skin: makes the page behave and look like a native app. Loaded last so it wins. */
+
+/* ---- native behaviour ---- */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;scroll-behavior:smooth}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior-y:none;padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+input,textarea,select,.sel,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:16px}
+a,button,summary,.row,.pkc,.out{-webkit-touch-callout:none;touch-action:manipulation}
+img,svg{-webkit-user-drag:none}
+
+/* ---- surfaces: grouped background, soft white cards ---- */
+:root{
+  --bg:light-dark(#f3f4f7,#050506);
+  --bg2:light-dark(#e9ebf0,#1a1a1d);
+  --card:light-dark(#ffffff,#111113);
+  --line:light-dark(#e7e9ee,#242428);
+  --sh:0 1px 2px rgb(16 24 40/.04),0 8px 24px rgb(16 24 40/.06);
+}
+:root[data-theme=dark]{--sh:0 1px 0 rgb(255 255 255/.03)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--sh:0 1px 0 rgb(255 255 255/.03)}}
+.card{border-radius:22px;border-color:transparent;box-shadow:var(--sh)}
+:root[data-theme=dark] .card{border-color:var(--line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .card{border-color:var(--line)}}
+
+/* ---- header ---- */
+.top{background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.brand{font-size:20px;gap:9px}
+.stat{background:var(--card);border-radius:999px;padding:6px 11px;box-shadow:var(--sh);font-size:12.5px}
+.ib{border-radius:50%;background:var(--card);box-shadow:var(--sh)}
+.view h1,.view>.wrap>h1{font-size:34px;letter-spacing:-.035em;font-weight:700}
+
+/* ---- tab bar: floating pill ---- */
+.tabs{left:50%;right:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(540px,calc(100% - 20px));transform:translateX(-50%);padding:0;border:1px solid var(--line);border-radius:28px;background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:saturate(1.6) blur(22px);-webkit-backdrop-filter:saturate(1.6) blur(22px);box-shadow:0 12px 36px rgb(0 0 0/.16)}
+.tabs .wrap{padding:0 6px;max-width:none}
+.tabs a{min-height:60px;padding:8px 0 7px;font-size:11px;letter-spacing:.01em;transition:color .2s,transform .15s}
+.tabs a:active{transform:scale(.92)}
+.tabs svg{width:24px;height:24px;transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.tabs a[aria-current=page]{color:var(--acci)}
+.tabs a[aria-current=page] svg{stroke:var(--acc);fill:color-mix(in srgb,var(--acc) 22%,transparent);transform:translateY(-2px) scale(1.08)}
+.tabs a[aria-current=page]::after{content:"";position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:var(--acc)}
+.bdg{top:6px}
+.toast{bottom:calc(98px + env(safe-area-inset-bottom,0px))}
+.totop{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+
+/* ---- buttons and press feedback ---- */
+.btn{min-height:50px;border-radius:15px;font-weight:650;transition:transform .14s cubic-bezier(.3,1.5,.5,1),filter .14s,box-shadow .2s}
+.btn:active{transform:scale(.96);filter:brightness(.95)}
+.btn.a{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 92%,#fff) 0%,var(--acc) 100%);color:#04140c;box-shadow:0 6px 18px color-mix(in srgb,var(--acc) 35%,transparent)}
+.btn.sm{min-height:38px;border-radius:12px}
+.row,.out,.pkc,.li,summary{transition:background .12s,transform .14s cubic-bezier(.3,1.5,.5,1)}
+.row:active,.out:active{background:var(--bg2)}
+.pkc:active{transform:scale(.98)}
+.sg{border-radius:15px;padding:4px}
+.sg button{border-radius:12px;min-height:40px;transition:background .2s,color .2s,box-shadow .2s}
+.sg button[aria-pressed=true]{box-shadow:0 2px 8px rgb(0 0 0/.12)}
+.sel,select,input[type=search],input[type=text],input[type=number],input[type=email],input[type=password]{border-radius:14px}
+
+/* ---- hero ticket ---- */
+.tk{position:relative;overflow:hidden;border-radius:28px;padding:22px;background:linear-gradient(155deg,#0e2a1f 0%,#0b0b0c 55%,#0b0b0c 100%);box-shadow:0 18px 44px rgb(0 0 0/.22)}
+.tk::before{content:"";position:absolute;right:-70px;top:-70px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgb(34 212 135/.35),transparent 68%);pointer-events:none}
+.tk>*{position:relative}
+.tk h2{font-size:clamp(30px,8vw,42px)}
+.tkn{border-top:1px solid rgb(255 255 255/.08);padding-top:14px}
+.tkn b{font-size:24px}
+.tkn b.a{color:var(--tka);text-shadow:0 0 24px rgb(34 212 135/.45)}
+
+/* ---- team badges, split bar ---- */
+.tmb{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;margin-right:8px;font:700 11px/1 "Inter Tight",Inter,sans-serif;font-style:normal;letter-spacing:.02em;color:#fff;background:linear-gradient(145deg,hsl(var(--h) 62% 48%),hsl(calc(var(--h) + 28) 66% 36%));box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.18),0 2px 6px hsl(var(--h) 60% 30%/.3);vertical-align:middle}
+.rx .tmb{width:22px;height:22px;font-size:9px;margin-right:7px}
+.gh h3.mu{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:16px}
+.gh h3.mu .tm{display:inline-flex;align-items:center}
+.gh h3.mu .at{color:var(--mute);font-weight:500}
+.gh h3.mu .star{margin-right:-2px}
+.split{display:flex;height:8px;margin:2px 16px 0;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--ink) 18%,transparent)}
+.split i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),color-mix(in srgb,var(--acc) 60%,#fff));border-radius:6px;transition:width .6s cubic-bezier(.2,.9,.3,1)}
+.splitl{display:flex;justify-content:space-between;gap:10px;padding:6px 16px 4px;font-size:12px;color:var(--mute)}
+.splitl b{color:var(--ink);font-weight:700}
+.pb{border-radius:14px;transition:transform .14s cubic-bezier(.3,1.5,.5,1)}
+.pb:active{transform:scale(.94)}
+
+/* ---- motion ---- */
+@keyframes flIn{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
+main>section:not([hidden]),.view:not([hidden]){animation:flIn .34s cubic-bezier(.2,.9,.3,1) both}
+.game,.row,.pkc{animation:flIn .4s cubic-bezier(.2,.9,.3,1) both}
+@keyframes shim{from{background-position:200% 0}to{background-position:-200% 0}}
+.skl{border-radius:24px;background:linear-gradient(100deg,var(--card) 30%,color-mix(in srgb,var(--bg2) 70%,var(--card)) 50%,var(--card) 70%);background-size:200% 100%;animation:shim 1.4s linear infinite;box-shadow:var(--sh)}
+
+/* ---- splash ---- */
+#splash{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:14px;background:var(--bg);transition:opacity .35s ease,visibility .35s}
+#splash svg{border-radius:22px;box-shadow:0 14px 40px rgb(0 0 0/.25);animation:splp 1.2s ease-in-out infinite}
+#splash b{font:700 22px "Inter Tight",Inter,sans-serif;letter-spacing:-.02em}
+#splash.off{opacity:0;visibility:hidden;pointer-events:none}
+@keyframes splp{50%{transform:scale(.94)}}
+
+/* ---- pull to refresh ---- */
+#ptr{position:fixed;left:50%;top:calc(58px + env(safe-area-inset-top,0px));z-index:9;width:38px;height:38px;margin-left:-19px;border-radius:50%;background:var(--card);box-shadow:0 6px 18px rgb(0 0 0/.18);display:grid;place-items:center;opacity:0;transform:translateY(-30px);pointer-events:none}
+#ptr span{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--acc)}
+#ptr.spin span{animation:ptrs .7s linear infinite}
+@keyframes ptrs{to{transform:rotate(360deg)}}
+
+/* ---- in-app sheet for Terms / Privacy ---- */
+.sheet{position:fixed;inset:0;z-index:80;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s both}
+.sheetc{width:100%;max-width:640px;height:92%;background:var(--bg);border-radius:26px 26px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:up .32s cubic-bezier(.2,.9,.3,1) both}
+.sheeth{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);font-size:17px}
+.sheeth button{border:0;background:none;color:var(--acci);font-weight:650;font-size:16px;padding:8px 4px;cursor:pointer}
+.sheetc iframe{flex:1;width:100%;border:0;background:var(--bg)}
+@keyframes up{from{transform:translateY(100%)}}
+@keyframes fade{from{opacity:0}}
+
+/* ---- load-failure card ---- */
+.oops{position:fixed;inset:0;z-index:90;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;background:var(--bg)}
+.oops p{margin:0;color:var(--mute);max-width:32ch}
+
+@media (hover:none){.pkc:hover{transform:none;box-shadow:none}}
+@media (prefers-reduced-motion:reduce){#splash svg,.skl{animation:none!important}}
+
+/* matchup header: stacked teams, star on the right */
+.gh h3.mu{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 6px;align-items:center}
+.gh h3.mu .tm{grid-column:1;font-size:17px;font-weight:650}
+.gh h3.mu .at{display:none}
+.gh h3.mu .star{grid-column:2;grid-row:1/3;align-self:center;font-size:24px}
+.glance{gap:6px}.glance b{font-size:26px}

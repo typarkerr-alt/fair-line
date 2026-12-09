@@ -29,6 +29,8 @@ const SHARP_BOOKS = ['pinnacle', 'circasports', 'novig', 'prophetx', 'lowvig', '
 const ST = { user: null, isAdmin: false, cfg: { ...DEFAULT_USER }, app: { ...DEFAULT_APP }, limits: {}, events: new Map(), quotes: [], groups: [], picks: [], arbs: [], server: new Map(), bets: [], linked: [], pull: null, hist: new Map(), ssEnabled: false, local: null, sampleBets: null };
 const UI = { sort: 'best', sport: 'All', type: 'all', mkt: 'h2h', propGame: '', propMkt: 'all', fbBook: '', fbAmt: 50, tool: 'ck', open: new Set() };
 let sb = null, session = null, demo = null;
+const tbadge = n => { let hh = 0; for (const c of String(n)) hh = (hh * 31 + c.charCodeAt(0)) >>> 0; const w = String(n).replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).filter(Boolean); const ini = ((w.length > 1 ? w[0][0] + w[w.length - 1][0] : String(n).slice(0, 2)) || '?').toUpperCase(); return `<i class="tmb" style="--h:${hh % 360}">${esc(ini)}</i>`; };
+const teamOf = p => { const t = String(p.game || '').split(' @ ').find(x => x && String(p.label).startsWith(x)); return t ? tbadge(t) : ''; };
 const track = name => { try { if (sb && !DEMO) sb.from('usage_events').insert({ name }).then(() => {}, () => {}); } catch {} };
 
 /* ---------- data ---------- */
@@ -98,6 +100,7 @@ async function loadDemo() {
   ST.sampleBets = m.demoBets();
   recompute();
 }
+window.FL = { refresh: () => refresh() };
 async function refresh() { try { if (DEMO) await loadDemo(); else await loadLive(); renderAll(); loadInjuries(); } catch (e) { console.error(e); toast('Could not load: ' + e.message); } }
 async function callFn(fn, action, body = {}) {
   if (DEMO) { toast('Connect the backend to use this'); return null; }
@@ -556,7 +559,7 @@ function renderPicks() {
   $('#plist').innerHTML = PL.slice(1, 80).map((p, j) => {
     const i = j + 1, open = UI.open.has(p.id);
     return `<div class="row"><div class="rm"><span class="gp ${p.grade}" aria-label="Grade ${p.grade}">${p.grade}</span>
-      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${esc(p.label)}</b><small>${newPill(p)}${oldPill(p.event_id)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
+      <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${teamOf(p)}${esc(p.label)}</b><small>${newPill(p)}${oldPill(p.event_id)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
       <a class="pb"${href(p.link)} aria-label="Bet at ${esc(E.bookName(p.book))}"><b>${E.fAm(p.price)}</b><small>${esc(E.bookAbbr(p.book))}</small></a></div>
       ${open ? `<div class="rd"><div class="kv"><div><b class="pos">${fP(p.ev)}</b><span>Edge</span></div><div><b>${pc(p.fair_p, 1)}</b><span>Win chance</span></div><div><b>${pc(p.conf)}</b><span>Confidence</span></div><div><b>${usd(p.stake)}</b><span>Suggested bet</span></div></div>
       ${evBlock(p)}<div class="spark" data-i="${i}"><svg></svg></div>
@@ -631,7 +634,7 @@ function renderBoard() {
     const a = E.analyze(g, cfg), ev = g.event;
     const outs = a.outs.map(o => { if (o.win) n++; return `<div class="out"><div class="o1"><b>${esc(o.label)}</b><span>${pc(o.fair, 1)} real chance · fair ${E.fAm(1 / o.fair)}</span><i class="pbar"><i style="width:${pc(o.fair, 1)}"></i></i></div>${priceBtn(o)}${evCell(o)}</div>`; }).join('');
     const hold = a.sum === null ? '' : ` · best-price margin ${a.sum < 1 ? '<b class="pos">' + fP(a.sum - 1, 2) + '</b>' : pc(a.sum - 1, 1)}`;
-    return `<article class="card game"><header class="gh"><div><h3>${starBtn(ev.id)} ${esc(ev.away)} <span class="mute">@</span> ${esc(ev.home)}</h3><p>${oldPill(ev.id)}${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
+    return `<article class="card game"><header class="gh"><div><h3 class="mu">${starBtn(ev.id)}<span class="tm">${tbadge(ev.away)}${esc(ev.away)}</span><span class="at">@</span><span class="tm">${tbadge(ev.home)}${esc(ev.home)}</span></h3><p>${oldPill(ev.id)}${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${a.outs.length === 2 && UI.mkt === 'h2h' ? `<div class="split" role="img" aria-label="Win chance"><i style="width:${(a.outs[0].fair * 100).toFixed(1)}%"></i></div><div class="splitl"><span>${esc(a.outs[0].label)} <b>${pc(a.outs[0].fair, 0)}</b></span><span><b>${pc(a.outs[1].fair, 0)}</b> ${esc(a.outs[1].label)}</span></div>` : ''}${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
   }).join('') || '<p class="empty">No games match. Try clearing the search or switching sport.</p>';
   $('#bSub').textContent = `${gs.length} game${gs.length === 1 ? '' : 's'} · ${n} price${n === 1 ? '' : 's'} worth betting, highlighted green`;
   $('#bNote').textContent = 'Tap a price to open that sportsbook.';
@@ -1214,13 +1217,16 @@ async function start() {
   if (DEMO) { await refresh(); showApp(); return; }
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
   sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  const hp = new URLSearchParams(location.hash.slice(1)), authErr = hp.get('error_description') || new URLSearchParams(location.search).get('error_description');
   ({ data: { session } } = await sb.auth.getSession());
+  if (/access_token=|refresh_token=|error=|error_description=/.test(location.hash)) history.replaceState(null, '', location.pathname + '#picks');
   sb.auth.onAuthStateChange((_e, s) => { session = s; });
   if (session) return boot();
   $('#src').innerHTML = '<i class="dot warn"></i>Signed out'; $('#login').hidden = false;
+  if (authErr) $('#lMsg').textContent = 'Google sign-in did not finish: ' + authErr.replace(/\+/g, ' ');
   let signup = false;
   const setMode = () => { $('#lConsent').hidden = !signup; $('#login h1').textContent = signup ? 'Create your account' : 'Sign in'; $('#loginForm button[type=submit]').textContent = signup ? 'Create account' : 'Sign in'; $('#lSwap').textContent = signup ? 'Have an account? Sign in' : 'New here? Create an account'; $('#lPass').autocomplete = signup ? 'new-password' : 'current-password'; };
-  if (!DEMO) { $('#oauthRow').hidden = false; $('#googleBtn').addEventListener('click', async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split('#')[0] } }); if (error) $('#lMsg').textContent = error.message; }); }
+  if (!DEMO) { $('#oauthRow').hidden = false; $('#googleBtn').addEventListener('click', async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname.replace(/index\.html$/, '') } }); if (error) $('#lMsg').textContent = error.message; }); }
   $('#loginForm').insertAdjacentHTML('beforeend', '<button class="btn g" type="button" id="lSwap"></button>');
   setMode();
   $('#lSwap').addEventListener('click', () => { signup = !signup; setMode(); $('#lMsg').textContent = ''; });

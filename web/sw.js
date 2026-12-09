@@ -1,6 +1,6 @@
 // Offline shell: network first (so updates always arrive), cached copy when offline. Odds data is never cached here.
 const C = 'fairline-v1';
-const SHELL = ['./', 'index.html', 'app.js', 'engine.js', 'insights.js', 'learn.js', 'extras.js', 'demo.js', 'config.js', 'manifest.webmanifest', 'icon-192.png'];
+const SHELL = ['./', 'index.html', 'app.js', 'engine.js', 'insights.js', 'learn.js', 'extras.js', 'demo.js', 'skin.css', 'appfeel.js', 'config.js', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()).catch(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
