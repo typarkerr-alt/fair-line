@@ -408,9 +408,9 @@ function renderBankroll() {
   el.innerHTML = `<div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>Bankroll${sample ? ' (sample)' : ''}</b><b class="num ${CUR.act >= 0 ? 'pos' : 'neg'}">${usd(now)}</b></div>
     <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Bankroll over time"><line x1="6" x2="${W - 6}" y1="${Y_(start).toFixed(1)}" y2="${Y_(start).toFixed(1)}" stroke="var(--mute)" stroke-dasharray="3 4" opacity=".6"/>${goal > start ? `<line x1="6" x2="${W - 6}" y1="${Y_(goal).toFixed(1)}" y2="${Y_(goal).toFixed(1)}" stroke="var(--acc)" stroke-dasharray="2 3"/>` : ''}<path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2.4"/></svg>
     <p class="note" style="margin:2px 0 8px">Started at ${usd(start)}. ${CUR.act >= 0 ? 'Up' : 'Down'} ${usd(Math.abs(CUR.act))} over ${CUR.n} settled bet${CUR.n === 1 ? '' : 's'}.</p>
-    ${goal > start ? `<div class="bar"><i style="width:${Math.max(0, Math.min(100, (now - start) / (goal - start) * 100)).toFixed(0)}%"></i></div><p class="note" style="margin:4px 0 8px">${now >= goal ? 'Goal reached.' : `${usd(goal - now)} to go to ${usd(goal)}.`}</p>` : ''}
+    ${goal > start ? `<div class="mbar"><i style="width:${Math.max(0, Math.min(100, (now - start) / (goal - start) * 100)).toFixed(0)}%"></i></div><p class="note" style="margin:4px 0 8px">${now >= goal ? 'Goal reached.' : `${usd(goal - now)} to go to ${usd(goal)}.`}</p>` : ''}
     <p style="margin:0 0 8px;font-size:14px"><b>Stake reminder:</b> most bets should be about ${usd(lo1)} to ${usd(hi1)} (1–3% of your bankroll). ${big > now * 0.05 ? `<span class="neg">Your biggest bet, ${usd(big)}, is over 5% of it. One bad night can hurt.</span>` : 'Small bets let the edge play out.'}</p>
-    ${lim > 0 ? `<div class="bar ${lost >= lim ? 'bad' : lost >= lim * 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, lost / lim * 100)).toFixed(0)}%"></i></div><p class="note" style="margin:4px 0 8px">Last 30 days: ${lost > 0 ? 'down ' + usd(lost) : 'no net loss'} of your ${usd(lim)} loss limit.</p>` : '<p class="note" style="margin:0 0 8px">No loss limit set. A limit is the best protection you can give yourself.</p>'}
+    ${lim > 0 ? `<div class="mbar ${lost >= lim ? 'bad' : lost >= lim * 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, lost / lim * 100)).toFixed(0)}%"></i></div><p class="note" style="margin:4px 0 8px">Last 30 days: ${lost > 0 ? 'down ' + usd(lost) : 'no net loss'} of your ${usd(lim)} loss limit.</p>` : '<p class="note" style="margin:0 0 8px">No loss limit set. A limit is the best protection you can give yourself.</p>'}
     <button class="btn g sm" type="button" data-recimg="1" style="margin-bottom:8px">Share my week as an image</button>
     <div class="pair"><label class="f">Bankroll goal ($)<input id="goalIn" inputmode="decimal" value="${goal || ''}" placeholder="e.g. ${Math.round(start * 1.25)}"></label><label class="f">Monthly loss limit ($)<input id="limIn2" inputmode="decimal" value="${lim || ''}" placeholder="e.g. ${Math.round(start * 0.2)}"></label></div></div>`;
 }
@@ -1215,15 +1215,17 @@ async function start() {
   if (session) return boot();
   $('#src').innerHTML = '<i class="dot warn"></i>Signed out'; $('#login').hidden = false;
   let signup = false;
-  const setMode = () => { $('#login h1').textContent = signup ? 'Create your account' : 'Sign in'; $('#loginForm button[type=submit]').textContent = signup ? 'Create account' : 'Sign in'; $('#lSwap').textContent = signup ? 'Have an account? Sign in' : 'New here? Create an account'; $('#lPass').autocomplete = signup ? 'new-password' : 'current-password'; };
+  const setMode = () => { $('#lConsent').hidden = !signup; $('#login h1').textContent = signup ? 'Create your account' : 'Sign in'; $('#loginForm button[type=submit]').textContent = signup ? 'Create account' : 'Sign in'; $('#lSwap').textContent = signup ? 'Have an account? Sign in' : 'New here? Create an account'; $('#lPass').autocomplete = signup ? 'new-password' : 'current-password'; };
   if (!DEMO) { $('#oauthRow').hidden = false; $('#googleBtn').addEventListener('click', async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split('#')[0] } }); if (error) $('#lMsg').textContent = error.message; }); }
   $('#loginForm').insertAdjacentHTML('beforeend', '<button class="btn g" type="button" id="lSwap"></button>');
   setMode();
   $('#lSwap').addEventListener('click', () => { signup = !signup; setMode(); $('#lMsg').textContent = ''; });
   $('#loginForm').addEventListener('submit', async e => {
-    e.preventDefault(); $('#lMsg').textContent = signup ? 'Creating your account…' : 'Signing in…';
+    e.preventDefault();
+    if (signup && !$('#lAge').checked) { $('#lMsg').textContent = 'Please confirm you are 21 or older and accept the terms.'; return; }
+    $('#lMsg').textContent = signup ? 'Creating your account…' : 'Signing in…';
     const creds = { email: $('#lEmail').value.trim(), password: $('#lPass').value };
-    const { data, error } = signup ? await sb.auth.signUp({ ...creds, options: { emailRedirectTo: location.href.split('#')[0] } }) : await sb.auth.signInWithPassword(creds);
+    const { data, error } = signup ? await sb.auth.signUp({ ...creds, options: { emailRedirectTo: location.href.split('#')[0], data: { age_confirmed_21: true, accepted_terms_at: new Date().toISOString() } } }) : await sb.auth.signInWithPassword(creds);
     if (error) { $('#lMsg').textContent = error.message; return; }
     if (!data.session) { $('#lMsg').textContent = 'Check your email to confirm your account, then sign in.'; return; }
     session = data.session; boot();
@@ -1278,3 +1280,5 @@ $('#bSearch').addEventListener('input', renderBoard);
 $('#gear').addEventListener('click', e => { if (location.hash === '#setup') { e.preventDefault(); location.hash = '#' + LASTV; } });
 addEventListener('scroll', () => { $('#toTop').classList.toggle('on', scrollY > 700); }, { passive: true });
 $('#toTop').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
+
+;document.addEventListener('click',e=>{if(e.target.closest('button,.ib')&&navigator.vibrate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)try{navigator.vibrate(8)}catch{}},{passive:true});

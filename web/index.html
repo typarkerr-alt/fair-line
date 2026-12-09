@@ -63,7 +63,7 @@ a{color:var(--acci)}
 <style>
 .top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);padding-top:env(safe-area-inset-top,0px)}
 .bar{display:flex;align-items:center;justify-content:space-between;height:56px;gap:12px}
-.brand{display:flex;align-items:center;gap:10px;font:700 19px "Inter Tight",sans-serif;letter-spacing:-.02em}
+.brand{display:flex;align-items:center;flex:none;gap:10px;font:700 19px "Inter Tight",sans-serif;letter-spacing:-.02em}
 .stat{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);font-weight:500;white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px var(--accb)}
 .dot.warn{background:var(--amb);box-shadow:0 0 0 3px var(--ambb)}
@@ -98,14 +98,22 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .flds{display:grid;gap:12px;align-content:start}
 .scroll{overflow-x:auto}
-.bar{height:8px;border-radius:4px;background:#8883;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc,#00b86b)}.bar.warn i{background:var(--amb,#d9930d)}.bar.bad i{background:var(--red,#d33)}
+.mbar{height:8px;border-radius:4px;background:#8883;overflow:hidden}.mbar i{display:block;height:100%;background:var(--acc,#00b86b)}.mbar.warn i{background:var(--amb,#d9930d)}.mbar.bad i{background:var(--red,#d33)}
 .age{position:fixed;inset:0;z-index:60;background:var(--bg,#fff);display:grid;place-items:center;padding:20px;overflow:auto}.age[hidden]{display:none}.agec{width:100%;max-width:420px;display:grid;gap:14px}.agec h1{font:700 30px/1.1 "Inter Tight",sans-serif;margin:0}.pair3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:8px}.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px}.chk a{color:var(--acci)}.agec .btn:disabled{opacity:.45}
 .recap{margin:8px 0 12px;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45}
 .back{display:inline-block;margin:10px 0 0;font-weight:600;color:var(--acci);text-decoration:none}.gm2 .out{padding:12px 16px}.mv{display:block;font-size:12px;margin-top:2px}
 .sec{font-size:13px;font-weight:600;color:var(--mute);margin:22px 4px 8px}
+
+@keyframes flIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+main>section:not([hidden]),.view:not([hidden]){animation:flIn .28s ease both}
+.btn,.ib,.tabs a,.tabs button{transition:transform .12s ease,filter .12s ease}
+.btn:active,.ib:active{transform:scale(.97)}
+.card{transition:box-shadow .2s ease,transform .2s ease}
+@media(hover:hover){.pkc:hover{transform:translateY(-2px);box-shadow:0 8px 24px #0001}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <header class="top"><div class="wrap bar">
-  <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="var(--ink)"/><path d="M6 19l5-5 4 3 7-8" stroke="var(--acc)" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Fair Line</div>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true" style="flex:none"><rect width="28" height="28" rx="8" fill="var(--ink)"/><path d="M5 15.5h18" stroke="var(--bg)" stroke-opacity=".5" stroke-width="1.6" stroke-dasharray="2.2 2.4" stroke-linecap="round"/><path d="M5.5 21l5.5-4.4 4 2.7 7-8.6" stroke="var(--acc)" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22.5" cy="10.3" r="2.4" fill="var(--acc)"/></svg>Fair Line</div>
   <div class="right"><span class="stat" id="src"><i class="dot"></i>Loading</span><a class="ib" href="#setup" aria-label="Settings" id="gear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
 </div></header>
 
@@ -124,11 +132,13 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
     <h1 style="font-size:26px">Sign in</h1>
     <div id="oauthRow" class="flds" hidden>
       <button class="btn" type="button" id="googleBtn">Continue with Google</button>
+      <p class="note" style="margin:0;text-align:center">By continuing you confirm you are 21 or older and agree to the <a href="terms.html" target="_blank" rel="noopener" style="color:var(--acci)">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener" style="color:var(--acci)">Privacy Policy</a>.</p>
       <p class="note" style="margin:0;text-align:center">or use your email</p>
     </div>
     <form id="loginForm" class="flds">
       <label class="f">Email<input id="lEmail" type="email" autocomplete="username" required></label>
       <label class="f">Password<input id="lPass" type="password" autocomplete="current-password" required></label>
+      <label class="chk" id="lConsent" hidden><input type="checkbox" id="lAge"> <span>I am 21 or older. I understand Fair Line is for information only, takes no bets, and is not betting advice. I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
       <button class="btn" type="submit">Sign in</button>
       <p class="note" id="lMsg" role="status" style="margin:0"></p>
     </form>
