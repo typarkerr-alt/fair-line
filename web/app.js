@@ -182,10 +182,78 @@ function renderGlance() {
   $('#glance').innerHTML = `<div class="card pad glance"><div><b>${soon}</b><span>games in the next 24 hours</span></div><div><b>${ST.picks.length}</b><span>bets beat the fair line</span></div><div><b>${age === null ? '—' : age < 60 ? age + 'm' : Math.round(age / 60) + 'h'}</b><span>since last update</span></div></div><p class="note" style="margin:6px 4px 0">${esc(fresh)} <a href="#setup" style="color:var(--acci)">Want live prices?</a></p>`;
 }
 
+
+/* ---------- swipe components ---------- */
+const carousel = (title, hint, cards) => `<div class="spkt"><b>${title}</b><span class="spkh2">${hint}</span><span class="spka"><button type="button" data-spk="-1" aria-label="Previous">‹</button><button type="button" data-spk="1" aria-label="Next">›</button></span></div><div class="spkr" tabindex="0">${cards.join('')}</div><div class="cdots">${cards.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
+document.addEventListener('scroll', e => { const r = e.target; if (!r.classList || !r.classList.contains('spkr') || !r.firstElementChild) return; const k = Math.round(r.scrollLeft / (r.firstElementChild.offsetWidth + 10)); [...r.nextElementSibling.children].forEach((d, i) => d.classList.toggle('on', i === k)); }, true);
+
+function renderSoon() {
+  const el = $('#soon'); if (UI.mkt !== 'h2h' || ($('#bSearch').value || '').trim()) { el.innerHTML = ''; return; }
+  const cfg = ecfg(), gs = ST.groups.filter(g => g.market === 'h2h' && inSport(g) && Date.parse(g.event.commence_time) > Date.now()).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time)).slice(0, 8);
+  if (gs.length < 2) { el.innerHTML = ''; return; }
+  el.innerHTML = carousel('Starting soon', 'Tap a game to jump to it', gs.map(g => {
+    const a = E.analyze(g, cfg), ev = g.event;
+    return `<button type="button" class="pkc gm" data-find="${esc(ev.home)}"><div class="spkh"><span class="mute">${esc(ev.sport_title)} · ${when(ev.commence_time)}</span>${a.outs.some(o => o.win) ? '<span class="pill">Value</span>' : ''}</div>
+      ${a.outs.map(o => `<div class="gr"><b>${esc(o.label.replace(' ML', ''))}</b><span class="mute">${pc(o.fair, 0)}</span><span class="num${o.win ? ' pos' : ''}">${o.best ? E.fAm(o.best.d) : '–'}</span></div>`).join('')}</button>`;
+  }));
+}
+function renderOpenBets() {
+  const el = $('#obets'), op = ST.bets.filter(b => b.status === 'open' && Date.parse(b.event_start || 0) > Date.now() - 864e5);
+  if (!op.length) { el.innerHTML = ''; return; }
+  el.innerHTML = carousel('Open bets', op.length + ' waiting on a result', op.map(b => `<div class="pkc"><div class="spkh"><span class="mute">${esc(shortGame(b.game || ''))}</span><span class="pill stale">${b.event_start ? when(b.event_start) : 'Open'}</span></div>
+    <h3>${esc(b.pick)} <span class="num">${E.fAm(b.price)}</span></h3><div class="kv"><div><b>${usd(b.stake)}</b><span>Stake</span></div><div><b>${usd(b.stake * (b.price - 1))}</b><span>To win</span></div></div><p class="meta">${esc(E.bookName(b.book))}</p></div>`));
+}
+function renderLessonCards() {
+  const ls_ = L.LESSONS; $('#lcards').innerHTML = carousel('Learn in 60 seconds', 'Swipe through the basics', ls_.map(([t, b], i) => `<div class="pkc"><span class="pill">${i + 1} of ${ls_.length}</span><h3>${esc(t)}</h3><p style="margin:0;font-size:15px;line-height:1.5">${esc(b.split(/(?<=[.!?])\s/).slice(0, 2).join(' '))}</p><button class="btn g sm" type="button" data-lesson="${i}">Read the full lesson</button></div>`));
+}
+
+/* ---------- swipe deck: one pick at a time ---------- */
+let DECK = null;
+const deckGo = () => { DECK = { items: swipeItems(12), i: 0, saved: 0, skipped: 0, logged: 0 }; $('#deck').hidden = false; document.body.style.overflow = 'hidden'; renderDeck(); $('#deck').querySelector('.dk')?.focus(); };
+const deckClose = () => { $('#deck').hidden = true; document.body.style.overflow = ''; DECK = null; renderAll(); };
+function deckAct(a) {
+  const it = DECK && DECK.items[DECK.i]; if (!it) return;
+  const id = it.bet ? it.p.event_id : it.g.event.id;
+  if (a === 'save') { const s = saved(); s.add(id); ls.set('fl-saved', [...s]); DECK.saved++; }
+  else if (a === 'log' && it.bet) { logPick(it.p); DECK.logged++; }
+  else DECK.skipped++;
+  const c = $('#deck .dkc.top'); if (c) { c.style.transition = 'transform .22s,opacity .22s'; c.style.transform = `translateX(${a === 'skip' ? -140 : 140}%) rotate(${a === 'skip' ? -12 : 12}deg)`; c.style.opacity = 0; }
+  setTimeout(() => { DECK.i++; renderDeck(); }, 190);
+}
+function deckCard(it, top) {
+  const p = it.bet ? it.p : null, o = it.o, g = it.g;
+  const label = p ? p.label : o.label, price = p ? p.price : o.best.d, book = p ? p.book : o.best.b, link = p ? p.link : o.best.link;
+  const game = p ? shortGame(p.game) : shortGame(g.event.away + ' at ' + g.event.home), t = p ? p.commence_time : g.event.commence_time;
+  const ev = p ? p.ev : o.ev, chance = p ? p.fair_p : o.p, conf = p ? p.conf : o.conf, stake = p ? p.stake : 0;
+  return `<div class="dkc${top ? ' top' : ''}"${top ? '' : ' aria-hidden="true"'}><i class="dks s">SAVE</i><i class="dks k">SKIP</i>
+    <div class="spkh"><span class="pill${p ? '' : ' stale'}">${p ? 'Beats the fair line' : 'Fair price, not a bet yet'}</span>${p ? `<span class="gp ${p.grade}">${p.grade}</span>` : ''}</div>
+    <h2>${esc(label)}</h2><div class="dkp num">${E.fAm(price)}<small>at ${esc(E.bookName(book))}</small></div><p class="meta">${esc(game)} · ${isLive(t) ? 'Live now' : when(t)}</p>
+    <div class="kv"><div><b class="${ev >= 0 ? 'pos' : ''}">${fP(ev)}</b><span>Edge</span></div><div><b>${pc(chance, 1)}</b><span>Win chance</span></div><div><b>${pc(conf)}</b><span>Confidence</span></div>${p ? `<div><b>${usd(stake)}</b><span>Suggested bet</span></div>` : ''}</div>
+    <p class="why">${p ? esc(whyText(p)) : 'The book is paying about what the bet is worth. Nothing to gain yet, but worth a look if the price moves.'}</p>
+    ${top ? `<a class="btn ${p ? 'a' : 'g'}"${href(link)}>Open ${esc(E.bookName(book))} ${ext}</a>` : ''}</div>`;
+}
+function renderDeck() {
+  const el = $('#deck'), n = DECK.items.length;
+  if (DECK.i >= n) {
+    el.innerHTML = `<div class="dk"><div class="dkt"><span></span><button class="x" type="button" data-deck="close" aria-label="Close">✕</button></div><div class="dkend"><h2>${n ? 'That’s all for now' : 'Nothing to swipe yet'}</h2><p class="note">${n ? `You saved ${DECK.saved}, logged ${DECK.logged} and skipped ${DECK.skipped}. New picks show up here when prices move.` : 'Come back after the next price update.'}</p>${DECK.saved ? '<button class="btn a" type="button" data-deck="saved">See saved games</button>' : ''}<button class="btn g" type="button" data-deck="close">Done</button></div></div>`; return;
+  }
+  const it = DECK.items[DECK.i], nx = DECK.items[DECK.i + 1];
+  el.innerHTML = `<div class="dk" tabindex="-1"><div class="dkt"><span>${DECK.i + 1} of ${n}</span><button class="x" type="button" data-deck="close" aria-label="Close">✕</button></div><i class="dkb"><i style="width:${DECK.i / n * 100}%"></i></i>
+    <div class="dkst">${nx ? deckCard(nx, false) : ''}${deckCard(it, true)}</div>
+    <div class="dkbt"><button type="button" class="dkr" data-deck="skip" aria-label="Skip">✕<small>Skip</small></button>${it.bet ? '<button type="button" class="dkr" data-deck="log" aria-label="Log this bet">✎<small>Log</small></button>' : ''}<button type="button" class="dkr sv" data-deck="save" aria-label="Save game">★<small>Save</small></button></div>
+    <p class="note" style="text-align:center;margin:6px 0 0">Swipe right to save, left to skip</p></div>`;
+  const c = el.querySelector('.dkc.top'); let x0 = null, dx = 0;
+  c.addEventListener('pointerdown', e => { if (e.target.closest('a,button')) return; x0 = e.clientX; c.setPointerCapture(e.pointerId); c.style.transition = 'none'; });
+  c.addEventListener('pointermove', e => { if (x0 === null) return; dx = e.clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 25}deg)`; c.classList.toggle('sv', dx > 40); c.classList.toggle('sk', dx < -40); });
+  const end = () => { if (x0 === null) return; x0 = null; if (dx > 90) deckAct('save'); else if (dx < -90) deckAct('skip'); else { c.style.transition = 'transform .2s'; c.style.transform = ''; c.classList.remove('sv', 'sk'); } dx = 0; };
+  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+}
+document.addEventListener('keydown', e => { if (!DECK || $('#deck').hidden) return; if (e.key === 'Escape') deckClose(); else if (e.key === 'ArrowRight') deckAct('save'); else if (e.key === 'ArrowLeft') deckAct('skip'); });
+
 /* ---------- swipeable top picks ---------- */
-function swipeItems() {
-  const cfg = ecfg(), out = PL.slice(0, 6).map(p => ({ bet: true, p }));
-  if (out.length < 5 && UI.type !== 'props') {
+function swipeItems(max = 6) {
+  const cfg = ecfg(), out = PL.slice(0, max).map(p => ({ bet: true, p }));
+  if (out.length < Math.min(5, max) && UI.type !== 'props') {
     const near = [];
     for (const g of ST.groups) {
       if (E.isProp(g.market) || !inSport(g) || Date.parse(g.event.commence_time) < Date.now()) continue;
@@ -193,7 +261,7 @@ function swipeItems() {
     }
     near.sort((a, b) => b.o.ev - a.o.ev);
     const seen = new Set(PL.map(p => p.event_id));
-    for (const n of near) { if (out.length >= 5) break; if (seen.has(n.g.event.id)) continue; seen.add(n.g.event.id); out.push(n); }
+    for (const n of near) { if (out.length >= Math.min(5, max)) break; if (seen.has(n.g.event.id)) continue; seen.add(n.g.event.id); out.push(n); }
   }
   return out;
 }
@@ -210,9 +278,7 @@ function renderSwipe() {
       <div class="kv"><div><b class="${ev >= 0 ? 'pos' : ''}">${fP(ev)}</b><span>Edge</span></div><div><b>${pc(chance, 1)}</b><span>Win chance</span></div></div>
       <a class="btn ${p ? 'a' : 'g'}"${href(link)}>${esc(E.bookName(book))} ${ext}</a></div>`;
   };
-  el.innerHTML = `<div class="spkt"><b>Top picks</b><span>${items.some(i => !i.bet) ? 'Swipe · fair-priced games fill in when few bets win' : 'Swipe for more'}</span></div><div class="spkr" id="spkr">${items.map(card).join('')}</div><div class="spd" id="spkd">${items.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
-  const r = $('#spkr');
-  r.addEventListener('scroll', () => { const k = Math.round(r.scrollLeft / (r.firstElementChild.offsetWidth + 10)); [...$("#spkd").children].forEach((d, i) => d.classList.toggle('on', i === k)); }, { passive: true });
+  el.innerHTML = carousel('Top picks', items.some(i => !i.bet) ? 'Swipe · fair-priced games fill in' : 'Swipe for more', items.map(card));
 }
 function renderPicks() {
   renderGlance();
@@ -324,6 +390,7 @@ function renderBoard() {
   const cfg = ecfg();
   const qs = ($('#bSearch').value || '').trim().toLowerCase();
   const gs = ST.groups.filter(g => g.market === UI.mkt && inSport(g) && (!qs || (g.event.home + ' ' + g.event.away).toLowerCase().includes(qs))).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time));
+  $('#soon').innerHTML = ''; renderSoon();
   let n = 0;
   $('#games').innerHTML = gs.map(g => {
     const a = E.analyze(g, cfg), ev = g.event;
@@ -770,7 +837,7 @@ function renderLearn() {
   L.drawSim($('#simSvg'), s, SIM.n);
   $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
 }
-function renderAll() { renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
+function renderAll() { renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderTools(); renderLearn(); renderSetup(); }
 
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,input[type=checkbox]'); if (!t) return;
@@ -779,6 +846,11 @@ document.addEventListener('click', async ev => {
   else if (d.share) { const p = ST.picks.find(x => x.id === d.share); if (p) { const tx = I.shareText(p); try { await navigator.clipboard.writeText(tx); t.textContent = 'Copied'; } catch (_) { t.textContent = 'Copy failed'; } } }
   else if (d.simrun) renderLearn();
   else if (d.star) toggleStar(d.star);
+  else if (d.deckgo !== undefined) deckGo();
+  else if (d.deck) { d.deck === 'close' ? deckClose() : d.deck === 'saved' ? (deckClose(), UI.sport = SAVED, renderAll()) : deckAct(d.deck); }
+  else if (d.spk) { const r = t.closest('.spkt').nextElementSibling; r.scrollBy({ left: +d.spk * (r.firstElementChild.offsetWidth + 10), behavior: 'smooth' }); }
+  else if (d.find) { $('#bSearch').value = d.find; renderBoard(); $('#games').scrollIntoView({ behavior: 'smooth' }); }
+  else if (d.lesson !== undefined) { const el = document.querySelectorAll('#lessons details')[+d.lesson]; if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
   else if (d.shimg) { const p = ST.picks.find(x => x.id === d.shimg); if (p) shareImage(p); }
   else if (d.ckgo) { UI.tool = 'ck'; location.hash = '#tools'; }
   else if (d.inst) { if (d.inst === 'go' && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } ls.set('fl-inst-x', Date.now() + 14 * 864e5); renderInstall(); }

@@ -132,10 +132,20 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
 </section>
 
 <style>
+.spka{display:flex;gap:4px}.spka button{width:30px;height:30px;border-radius:15px;border:1px solid #8884;background:none;color:inherit;font-size:18px;line-height:1}@media (hover:none){.spka{display:none}}.spkh2{flex:1;margin-left:10px}.spkt span.spkh2{font-size:12px}
+.pkc.gm{text-align:left;font:inherit;color:inherit;cursor:pointer}.gr{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:baseline;font-size:15px}.gr .pos{font-weight:700}
+.deck{position:fixed;inset:0;z-index:40;background:var(--bg,#fff);display:flex;justify-content:center}.deck[hidden]{display:none}
+.dk{width:100%;max-width:460px;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;outline:none}.dkt{display:flex;justify-content:space-between;align-items:center;font-weight:600}.dkt .x{width:36px;height:36px;border-radius:18px;border:1px solid #8884;background:none;color:inherit;font-size:16px}
+.dkb{display:block;height:4px;border-radius:2px;background:#8883;margin:10px 0}.dkb i{display:block;height:100%;border-radius:2px;background:var(--acc,#00b86b);transition:width .2s}
+.dkst{position:relative;flex:1;min-height:0;margin:6px 0}.dkc{position:absolute;inset:0 0 auto 0;max-height:100%;overflow:auto;background:var(--card,var(--bg2));border:1px solid #8883;border-radius:24px;padding:20px;display:grid;gap:10px;align-content:start;touch-action:pan-y;user-select:none;box-shadow:0 12px 34px rgb(0 0 0/.12)}.dkc:not(.top){transform:scale(.95) translateY(12px);opacity:.7;pointer-events:none}
+.dkc h2{font:700 30px/1.1 "Inter Tight",sans-serif;margin:4px 0 0}.dkp{font:700 40px "Inter Tight",sans-serif;color:var(--acc,#00b86b)}.dkp small{font:500 14px Inter,sans-serif;color:var(--mute);margin-left:8px}
+.dks{position:absolute;top:18px;font:800 20px Inter,sans-serif;padding:4px 10px;border-radius:8px;border:3px solid;opacity:0;pointer-events:none}.dks.s{right:16px;color:var(--acc,#00b86b)}.dks.k{left:16px;color:var(--red,#d33)}.dkc.sv .dks.s,.dkc.sk .dks.k{opacity:1}
+.dkbt{display:flex;justify-content:center;gap:18px;margin-top:10px}.dkr{width:72px;height:72px;border-radius:36px;border:1px solid #8885;background:var(--card,var(--bg2));color:inherit;font-size:26px;display:grid;place-items:center;align-content:center}.dkr small{font-size:11px;margin-top:-2px}.dkr.sv{background:var(--acc,#00b86b);color:#fff;border-color:transparent}
+.dkend{margin:auto;text-align:center;display:grid;gap:10px;max-width:320px}
 .spkt{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px}.spkt span{font-size:12px;color:var(--mute)}
 .spkr{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 0;margin:0 -16px;padding-inline:16px;scroll-padding-inline:16px;scrollbar-width:none}.spkr::-webkit-scrollbar{display:none}
 .pkc{flex:0 0 82%;scroll-snap-align:start;background:var(--card,var(--bg2));border:1px solid var(--line,#8883);border-radius:20px;padding:16px;display:grid;gap:8px}.pkc h3{font:700 22px "Inter Tight",sans-serif;margin:0}.pkc .meta{margin:0}.pkc.near{opacity:.92}.pkc .btn{text-align:center}
-.spkh{display:flex;justify-content:space-between;align-items:center}.spd{display:flex;justify-content:center;gap:6px}.spd i{width:6px;height:6px;border-radius:3px;background:#8886}.spd i.on{width:18px;background:var(--acc,#00b86b)}
+.spkh{display:flex;justify-content:space-between;align-items:center}.cdots{display:flex;justify-content:center;gap:6px}.cdots i{width:6px;height:6px;border-radius:3px;background:#8886}.cdots i.on{width:18px;background:var(--acc,#00b86b)}
 .tk{background:var(--tk);color:var(--tki);border-radius:22px;padding:20px;margin-top:14px;box-shadow:0 10px 30px rgb(0 0 0/.12)}
 .tkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--tkm);font-weight:600}
 .tk h2{font-size:clamp(28px,7vw,40px);font-weight:700;margin-top:10px;text-wrap:balance}
@@ -187,7 +197,7 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <section class="view" id="v-picks">
   <div class="wrap">
     <div class="ph"><h1>Best bets</h1><p id="pSub"></p></div>
-    <button class="btn a" type="button" data-ckgo="1" style="width:100%;margin-top:4px">Check a bet I’m looking at</button>
+    <div style="display:flex;gap:8px;margin-top:4px"><button class="btn a" type="button" data-deckgo="1" style="flex:1">Swipe through picks</button><button class="btn g" type="button" data-ckgo="1" style="flex:1">Check a bet</button></div>
     <div id="install"></div>
     <div id="guard"></div>
     <div id="glance"></div>
@@ -249,7 +259,7 @@ details.all[open] summary::after{transform:rotate(-135deg)}
   <div class="wrap">
     <div class="ph"><h1>Odds</h1><p id="bSub"></p></div>
     <div class="ctl"><div class="sg" id="bMkt" role="group" aria-label="Market"></div><select class="sel" id="bSport" aria-label="Sport"></select></div>
-    <div id="boardWrap"><div class="ctl" style="padding-top:0"><input class="sel" id="bSearch" type="search" placeholder="Search a team" aria-label="Search a team" style="flex:1"></div><div id="games"></div></div>
+    <div id="boardWrap"><div class="ctl" style="padding-top:0"><input class="sel" id="bSearch" type="search" placeholder="Search a team" aria-label="Search a team" style="flex:1"></div><div id="soon"></div><div id="games"></div></div>
     <div id="booksWrap" hidden></div>
     <div id="propsWrap" hidden>
       <div class="ctl"><select class="sel" id="prGame" aria-label="Game" style="flex:1"></select></div>
@@ -287,6 +297,7 @@ details.add summary::-webkit-details-marker{display:none}
 <section class="view" id="v-bets" hidden>
   <div class="wrap">
     <div class="ph"><h1 id="tHead">Your bets</h1><p id="tSub"></p></div>
+    <div id="obets"></div>
     <div class="kp" id="kpis"></div>
     <div class="card pad" style="margin-top:12px">
       <h3 style="font-size:16px">Profit vs expected</h3>
@@ -343,6 +354,8 @@ details.add summary::-webkit-details-marker{display:none}
       <p class="note" id="simOut" style="margin:8px 0 8px"></p>
       <button class="btn g sm" type="button" data-simrun="1">Run again</button>
     </div>
+    <div id="lcards"></div>
+    <h2 class="sec">All lessons</h2>
     <div id="lessons"></div>
     <h2 class="sec">Glossary</h2>
     <div class="card list" id="glossary"></div>
@@ -484,6 +497,7 @@ details.add summary::-webkit-details-marker{display:none}
 <div class="toast" id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 <button class="totop" id="toTop" type="button" aria-label="Back to top">↑</button>
+<div id="deck" class="deck" hidden></div>
 <div class="onb" id="onb" role="dialog" aria-modal="true" aria-label="Welcome to Fair Line" hidden><div class="onbc card" id="onbc"></div></div>
 <script>if('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>
