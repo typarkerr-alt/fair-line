@@ -181,11 +181,44 @@ function renderGlance() {
   const fresh = age === null ? '' : age < 90 ? 'Prices are recent.' : 'Prices are a few hours old. Always confirm at the sportsbook.';
   $('#glance').innerHTML = `<div class="card pad glance"><div><b>${soon}</b><span>games in the next 24 hours</span></div><div><b>${ST.picks.length}</b><span>bets beat the fair line</span></div><div><b>${age === null ? '—' : age < 60 ? age + 'm' : Math.round(age / 60) + 'h'}</b><span>since last update</span></div></div><p class="note" style="margin:6px 4px 0">${esc(fresh)} <a href="#setup" style="color:var(--acci)">Want live prices?</a></p>`;
 }
+
+/* ---------- swipeable top picks ---------- */
+function swipeItems() {
+  const cfg = ecfg(), out = PL.slice(0, 6).map(p => ({ bet: true, p }));
+  if (out.length < 5 && UI.type !== 'props') {
+    const near = [];
+    for (const g of ST.groups) {
+      if (E.isProp(g.market) || !inSport(g) || Date.parse(g.event.commence_time) < Date.now()) continue;
+      for (const o of E.analyze(g, cfg).outs) if (o.best && !o.win && o.ev > -0.02) near.push({ bet: false, o, g });
+    }
+    near.sort((a, b) => b.o.ev - a.o.ev);
+    const seen = new Set(PL.map(p => p.event_id));
+    for (const n of near) { if (out.length >= 5) break; if (seen.has(n.g.event.id)) continue; seen.add(n.g.event.id); out.push(n); }
+  }
+  return out;
+}
+function renderSwipe() {
+  const items = swipeItems(), el = $('#swipe');
+  if (!items.length) { el.innerHTML = ''; return; }
+  const card = it => {
+    const p = it.bet ? it.p : null, o = it.o, g = it.g;
+    const label = p ? p.label : o.label, price = p ? p.price : o.best.d, book = p ? p.book : o.best.b, link = p ? p.link : o.best.link;
+    const game = p ? shortGame(p.game) : shortGame(g.event.away + ' at ' + g.event.home), t = p ? p.commence_time : g.event.commence_time;
+    const ev = p ? p.ev : o.ev, chance = p ? p.fair_p : o.p;
+    return `<div class="pkc${p ? '' : ' near'}"><div class="spkh"><span class="pill${p ? '' : ' stale'}">${p ? 'Beats the fair line' : 'Fair price'}</span>${p ? `<span class="gp ${p.grade}">${p.grade}</span>` : ''}</div>
+      <h3>${esc(label)} <span class="num">${E.fAm(price)}</span></h3><p class="meta">${esc(game)} · ${when(t)}</p>
+      <div class="kv"><div><b class="${ev >= 0 ? 'pos' : ''}">${fP(ev)}</b><span>Edge</span></div><div><b>${pc(chance, 1)}</b><span>Win chance</span></div></div>
+      <a class="btn ${p ? 'a' : 'g'}"${href(link)}>${esc(E.bookName(book))} ${ext}</a></div>`;
+  };
+  el.innerHTML = `<div class="spkt"><b>Top picks</b><span>${items.some(i => !i.bet) ? 'Swipe · fair-priced games fill in when few bets win' : 'Swipe for more'}</span></div><div class="spkr" id="spkr">${items.map(card).join('')}</div><div class="spd" id="spkd">${items.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
+  const r = $('#spkr');
+  r.addEventListener('scroll', () => { const k = Math.round(r.scrollLeft / (r.firstElementChild.offsetWidth + 10)); [...$("#spkd").children].forEach((d, i) => d.classList.toggle('on', i === k)); }, { passive: true });
+}
 function renderPicks() {
   renderGlance();
   renderGuard();
   const brk = onBreak(), scan = UI.type === 'mid' || UI.type === 'low';
-  for (const id of ['#top', '#arbs', '#pHead', '#plist']) $(id).hidden = scan || brk;
+  for (const id of ['#swipe', '#top', '#arbs', '#pHead', '#plist']) $(id).hidden = scan || brk;
   $('#scan').hidden = !scan || brk;
   if (!sportsInData().includes(UI.sport)) UI.sport = 'All';
   $('#pSport').innerHTML = sportOpts();
@@ -200,6 +233,7 @@ function renderPicks() {
   $('#pSort').innerHTML = Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${k === UI.sort ? ' selected' : ''}>${v}</option>`).join('');
   const nA = PL.filter(p => p.grade === 'A').length;
   $('#pSub').textContent = PL.length ? `${PL.length} bet${PL.length === 1 ? '' : 's'} beat the fair line${nA ? `, ${nA} rated A` : ''}` : 'Nothing beats the fair line right now';
+  renderSwipe();
   const T = PL[0];
   $('#top').innerHTML = T ? `<div class="tk"><div class="tkh"><span>Top pick</span><span>${starBtn(T.event_id)} <span class="gp ${T.grade}" aria-label="Grade ${T.grade}">${T.grade}</span></span></div>
     <h2>${esc(T.label)} <span class="num">${E.fAm(T.price)}</span></h2>

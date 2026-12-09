@@ -26,7 +26,7 @@
 .gl{display:grid;gap:2px;padding:10px 16px;border-bottom:1px solid var(--line)}.gl span{font-size:13px;color:var(--mute);line-height:1.5}.about{margin-top:18px}.about a{color:var(--acci)}
 .onb{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;padding:16px}
 .onb[hidden]{display:none}.onbc{width:100%;max-width:440px;padding:22px 20px;display:grid;gap:12px}
-.onbc h2{font-size:22px}.onbc p{margin:0;font-size:15px;line-height:1.55;color:var(--mute)}.onbc .dots2{display:flex;gap:6px}.onbc .dots2 i{width:7px;height:7px;border-radius:50%;background:var(--line)}.onbc .dots2 i.on{background:var(--acc)}
+.onbc h2{font-size:22px}.onbc p{margin:0;font-size:15px;line-height:1.55;color:var(--mute)}.onbc .spd2{display:flex;gap:6px}.onbc .spd2 i{width:7px;height:7px;border-radius:50%;background:var(--line)}.onbc .spd2 i.on{background:var(--acc)}
 .onbc .row2{display:flex;gap:8px;justify-content:space-between;align-items:center}
 .gcard{margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--ambb);color:var(--ink);font-size:14px;line-height:1.5}.gcard.stop{background:var(--redb)}.gcard b{font-weight:700}
 .opp{margin-top:12px;padding:14px 16px;display:grid;gap:8px}.opp h3{font-size:16px}.opp .leg{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
@@ -132,6 +132,10 @@ label.f{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--mute)}
 </section>
 
 <style>
+.spkt{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px}.spkt span{font-size:12px;color:var(--mute)}
+.spkr{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 0;margin:0 -16px;padding-inline:16px;scroll-padding-inline:16px;scrollbar-width:none}.spkr::-webkit-scrollbar{display:none}
+.pkc{flex:0 0 82%;scroll-snap-align:start;background:var(--card,var(--bg2));border:1px solid var(--line,#8883);border-radius:20px;padding:16px;display:grid;gap:8px}.pkc h3{font:700 22px "Inter Tight",sans-serif;margin:0}.pkc .meta{margin:0}.pkc.near{opacity:.92}.pkc .btn{text-align:center}
+.spkh{display:flex;justify-content:space-between;align-items:center}.spd{display:flex;justify-content:center;gap:6px}.spd i{width:6px;height:6px;border-radius:3px;background:#8886}.spd i.on{width:18px;background:var(--acc,#00b86b)}
 .tk{background:var(--tk);color:var(--tki);border-radius:22px;padding:20px;margin-top:14px;box-shadow:0 10px 30px rgb(0 0 0/.12)}
 .tkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--tkm);font-weight:600}
 .tk h2{font-size:clamp(28px,7vw,40px);font-weight:700;margin-top:10px;text-wrap:balance}
@@ -188,6 +192,7 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
     <div id="guard"></div>
     <div id="glance"></div>
     <div class="ctl"><div class="sg" id="pType" role="group" aria-label="Bet type"></div><select class="sel" id="pSport" aria-label="Sport"></select><select class="sel" id="pSort" aria-label="Sort"></select></div>
+    <div id="swipe"></div>
     <div id="top"></div>
     <div id="scan"></div>
     <details class="card lesson" id="howto" style="margin-top:12px"><summary>How to read a pick</summary>
@@ -205,7 +210,7 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 .money{font-size:14px;line-height:1.5;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--bg2)}
 .ev2{display:grid;gap:8px;margin:8px 0 12px}.evh{display:flex;justify-content:space-between;align-items:center;gap:8px}.mute{color:var(--mute);font-size:12px}
 .pill.q-strong{background:var(--accb);color:var(--acci)}.pill.q-ok{background:var(--bg2);color:var(--ink)}.pill.q-thin{background:var(--ambb);color:var(--amb)}
-.dots{display:grid;gap:5px}.dr{display:grid;grid-template-columns:4.6em minmax(0,1fr) 3.6em;gap:8px;align-items:center;font-size:12px}.dr.me .dn{font-weight:700}
+.spd{display:grid;gap:5px}.dr{display:grid;grid-template-columns:4.6em minmax(0,1fr) 3.6em;gap:8px;align-items:center;font-size:12px}.dr.me .dn{font-weight:700}
 .dn sup{font-size:9px;color:var(--acci);margin-left:2px}.dt{position:relative;height:14px;border-radius:7px;background:var(--bg2)}
 .dd{position:absolute;top:3px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--mute)}.dd.sh{background:var(--ink)}.dd.me{background:var(--red)}
 .ml{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px}.ml.fl{background:var(--acc)}.ml.im{background:var(--amb)}
@@ -265,7 +270,7 @@ details.all[open] summary::after{transform:rotate(-135deg)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .fig svg text{stroke:var(--card)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);margin-top:8px}
-.sw{display:inline-block;width:16px;height:8px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.spk{display:inline-block;width:16px;height:8px;border-radius:2px;vertical-align:middle;margin-right:6px}
 .insight{margin:12px 0 0;font-size:14px;line-height:1.55}
 .bet{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 16px;border-top:1px solid var(--line);align-items:center}
 .bet:first-child{border-top:0}
