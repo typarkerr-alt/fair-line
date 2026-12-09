@@ -1,0 +1,14 @@
+import { kalshiQuotes, teamMatches } from '../supabase/functions/_shared/kalshi.ts';
+let fail = 0; const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++; };
+ok(teamMatches('Denver', 'Denver Nuggets'), 'city matches');
+ok(teamMatches('Los Angeles L', 'Los Angeles Lakers') && !teamMatches('Los Angeles L', 'Los Angeles Clippers'), 'city + initial separates LA teams');
+ok(!teamMatches('Utah', 'Denver Nuggets'), 'different team does not match');
+const mk = (t: string, sub: string, bid: string, ask: string, oi: string, ev = 'KXNFLGAME-26DEC13CHIMIA') => ({ event_ticker: ev, ticker: ev + '-' + t, yes_sub_title: sub, status: 'active', yes_bid_dollars: bid, yes_ask_dollars: ask, open_interest_fp: oi, expected_expiration_time: '2026-12-14T03:00:00Z' });
+const ev = [{ id: 'e1', home: 'Miami Dolphins', away: 'Chicago Bears', commence_time: '2026-12-13T18:00:00Z' }];
+let q = kalshiQuotes(ev, [mk('CHI', 'Chicago', '0.57', '0.58', '9000'), mk('MIA', 'Miami', '0.42', '0.43', '8000')], 'T');
+ok(q.length === 2 && q[0].outcome === 'Chicago Bears' && q[1].outcome === 'Miami Dolphins', 'maps both sides to the odds feed team names');
+ok(Math.abs(1 / q[0].price + 1 / q[1].price - 1) < 0.01, 'midpoint prices imply ~100%');
+ok(kalshiQuotes(ev, [mk('CHI', 'Chicago', '0.50', '0.60', '9000'), mk('MIA', 'Miami', '0.40', '0.50', '9000')], 'T').length === 0, 'wide spread ignored');
+ok(kalshiQuotes(ev, [mk('CHI', 'Chicago', '0.57', '0.58', '40'), mk('MIA', 'Miami', '0.42', '0.43', '40')], 'T').length === 0, 'thin open interest ignored');
+ok(kalshiQuotes([{ ...ev[0], commence_time: '2026-12-25T18:00:00Z' }], [mk('CHI', 'Chicago', '0.57', '0.58', '9000'), mk('MIA', 'Miami', '0.42', '0.43', '9000')], 'T').length === 0, 'different date ignored');
+Deno.exit(fail ? 1 : 0);

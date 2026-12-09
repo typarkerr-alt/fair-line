@@ -22,9 +22,10 @@ export const BOOKS = {
   betonlineag: ['BetOnline', 'BOL', 'https://www.betonline.ag'],
   novig: ['Novig', 'NOVG', 'https://www.novig.us'],
   prophetx: ['ProphetX', 'PX', 'https://www.prophetx.co'],
+  kalshi: ['Kalshi', 'KLSH', 'https://kalshi.com'],
 };
 // How much each book counts toward the fair line. Unlisted books count 1.
-export const SHARP_W = { pinnacle: 4, circasports: 3, novig: 3, prophetx: 2, lowvig: 2, betonlineag: 2 };
+export const SHARP_W = { pinnacle: 4, circasports: 3, novig: 3, prophetx: 2, kalshi: 2, lowvig: 2, betonlineag: 2 };
 export const DEFAULT_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'fanatics', 'betrivers', 'espnbet', 'hardrockbet', 'ballybet', 'betparx'];
 export const DEFAULT_MY_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'fanatics', 'betrivers', 'espnbet', 'hardrockbet'];
 export const DEFAULT_SHARP_BOOKS = ['pinnacle', 'circasports', 'lowvig', 'betonlineag', 'novig'];

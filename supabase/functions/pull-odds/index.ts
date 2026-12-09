@@ -9,6 +9,7 @@
 //   6. settles finished moneyline, spread and total bets from final scores
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as E from '../_shared/engine.js';
+import { fetchKalshi, kalshiQuotes } from '../_shared/kalshi.ts';
 
 const API = 'https://api.the-odds-api.com/v4';
 const env = (k: string) => Deno.env.get(k) ?? '';
@@ -136,6 +137,7 @@ async function run(force: boolean) {
       const data = await odds(`/sports/${sport}/odds/`, { bookmakers: books.join(','), markets: 'h2h,spreads,totals', oddsFormat: 'decimal', includeLinks: 'true' });
       const { events, quotes } = E.normalize(data, at);
       if (!events.length) continue;
+      try { (quotes as Record<string, unknown>[]).push(...kalshiQuotes(events, await fetchKalshi(sport), at)); } catch (e) { notes.push('kalshi: ' + String((e as Error).message || e)); } // optional source: never block the pull
       await upsert('events', events.map((e: Row) => ({ ...e, updated_at: at })), 'id');
       await storeQuotes(events.map((e: Row) => e.id), E.MAIN_MARKETS, quotes, at);
     } catch (e) { notes.push(String((e as Error).message || e)); }
