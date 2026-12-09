@@ -29,6 +29,7 @@ const SHARP_BOOKS = ['pinnacle', 'circasports', 'novig', 'prophetx', 'lowvig', '
 const ST = { user: null, isAdmin: false, cfg: { ...DEFAULT_USER }, app: { ...DEFAULT_APP }, limits: {}, events: new Map(), quotes: [], groups: [], picks: [], arbs: [], server: new Map(), bets: [], linked: [], pull: null, hist: new Map(), ssEnabled: false, local: null, sampleBets: null };
 const UI = { sort: 'best', sport: 'All', type: 'all', mkt: 'h2h', propGame: '', propMkt: 'all', fbBook: '', fbAmt: 50, tool: 'ck', open: new Set() };
 let sb = null, session = null, demo = null;
+const track = name => { try { if (sb && !DEMO) sb.from('usage_events').insert({ name }).then(() => {}, () => {}); } catch {} };
 
 /* ---------- data ---------- */
 const ecfg = () => ({ devig: ST.cfg.devig, weighting: ST.cfg.weighting, myBooks: new Set(ST.cfg.my_books), limits: ST.limits, minEv: +ST.cfg.min_ev, minConf: +ST.cfg.min_conf, bankroll: +ST.cfg.bankroll, kelly: +ST.cfg.kelly, cap: +ST.cfg.cap, now: Date.now() });
@@ -247,6 +248,7 @@ async function pushToggle(on) {
   renderPushRow();
 }
 async function alertSet(target) {
+  track('alert_set');
   const { g, i } = CK[UI.ck] || {}; if (!g) return;
   if (DEMO) return toast('Sign in to set price alerts');
   if (!(target > 1)) return toast('Enter a price like +115');
@@ -834,6 +836,7 @@ const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup'];
 let LASTV = 'picks';
 function route() {
   const h = location.hash.slice(1), isGame = h.startsWith('game/'), v = isGame ? 'board' : VIEWS.includes(h) ? h : 'picks';
+  track(isGame ? 'view_game' : 'view_' + v);
   $('#v-game').hidden = !isGame;
   if (isGame) renderGame(decodeURIComponent(h.slice(5)));
   for (const x of VIEWS) { $('#v-' + x).hidden = isGame || x !== v; const t = $('#t-' + x); if (t) t.setAttribute('aria-current', x === v ? 'page' : 'false'); }
@@ -1206,6 +1209,7 @@ const chartRO = new ResizeObserver(() => drawChart()); chartRO.observe($('#chart
 /* ---------- start ---------- */
 function showApp() { $('#login').hidden = true; $('#app').hidden = false; $('#tabs').hidden = false; route(); }
 async function start() {
+  setTimeout(() => track('open'), 1500);
   if (!ageOk()) await ageGate();
   if (DEMO) { await refresh(); showApp(); return; }
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
@@ -1282,3 +1286,18 @@ addEventListener('scroll', () => { $('#toTop').classList.toggle('on', scrollY > 
 $('#toTop').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
 
 ;document.addEventListener('click',e=>{if(e.target.closest('button,.ib')&&navigator.vibrate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)try{navigator.vibrate(8)}catch{}},{passive:true});
+
+;(() => {
+  const open = document.getElementById('fbOpen'); if (!open) return;
+  open.addEventListener('click', () => { const b = document.getElementById('fbBox'); b.hidden = false; b.style.display = 'flex'; document.getElementById('fbMsg').focus(); });
+  document.getElementById('fbSend').addEventListener('click', async () => {
+    const msg = document.getElementById('fbMsg').value.trim(), ok = document.getElementById('fbOk');
+    if (msg.length < 3) { ok.textContent = 'Write a few words first.'; return; }
+    if (!sb || DEMO) { location.href = 'mailto:ty.parkerr@gmail.com?subject=Fair%20Line%20feedback&body=' + encodeURIComponent(msg); return; }
+    const { error } = await sb.from('feedback').insert({ message: msg, contact: document.getElementById('fbContact').value.trim() || null, view: location.hash.slice(1) || 'picks', ua: navigator.userAgent.slice(0, 200) });
+    ok.textContent = error ? 'Could not send. Please use the email link.' : 'Thanks, got it.';
+    if (!error) document.getElementById('fbMsg').value = '';
+  });
+})();
+
+addEventListener('appinstalled', () => track('install'));
