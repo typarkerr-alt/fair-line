@@ -899,9 +899,14 @@ function renderCheck() {
   if (!UI.ckBook || !g.L[UI.ckBook]) { UI.ckBook = books.find(b => cfg.myBooks.has(b)) || books[0]; UI.ckPrice = null; }
   const cur = g.L[UI.ckBook][i];
   if (!UI.ckPrice) UI.ckPrice = E.fAm(cur);
+  const q = (UI.ckQ || '').trim().toLowerCase(), sp = UI.ckSp || '';
+  const sports = [...new Map(CK.map(c => [c.g.event.sport_key, c.g.event.sport_title])).entries()];
+  $('#ckSport').innerHTML = '<option value="">All sports</option>' + sports.map(([k, t]) => `<option value="${esc(k)}"${k === sp ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const ok = c => (!sp || c.g.event.sport_key === sp) && (!q || (c.g.event.away + ' ' + c.g.event.home + ' ' + c.g.labels[c.i]).toLowerCase().includes(q));
+  if (!ok(CK[UI.ck]) && CK.some(ok)) { UI.ck = CK.findIndex(ok); UI.ckBook = null; UI.ckPrice = null; return renderCheck(); }
   let lastGame = '', opts = '';
-  CK.forEach((c, k) => { const gm = shortGame(c.g.event.away + ' at ' + c.g.event.home); if (gm !== lastGame) { opts += (lastGame ? '</optgroup>' : '') + `<optgroup label="${esc(gm)}">`; lastGame = gm; } opts += `<option value="${k}"${k === UI.ck ? ' selected' : ''}>${esc(c.g.labels[c.i])}</option>`; });
-  $('#ckSel').innerHTML = opts + '</optgroup>';
+  CK.forEach((c, k) => { if (!ok(c)) return; const gm = shortGame(c.g.event.away + ' at ' + c.g.event.home); if (gm !== lastGame) { opts += (lastGame ? '</optgroup>' : '') + `<optgroup label="${esc(gm)}">`; lastGame = gm; } opts += `<option value="${k}"${k === UI.ck ? ' selected' : ''}>${esc(c.g.labels[c.i])}</option>`; });
+  $('#ckSel').innerHTML = opts ? opts + '</optgroup>' : '<option>No bets match</option>';
   $('#ckBook').innerHTML = books.map(b => `<option value="${esc(b)}"${b === UI.ckBook ? ' selected' : ''}>${esc(E.bookName(b))}${cfg.myBooks.has(b) ? '' : ' (not in my books)'}</option>`).join('');
   if (document.activeElement !== $('#ckPrice')) $('#ckPrice').value = UI.ckPrice;
   const c = X.convert($('#ckPrice').value), r = c ? X.checkBet(g, i, UI.ckBook, c.dec, cfg) : null;
@@ -1277,6 +1282,8 @@ async function boot() {
 setInterval(renderSrc, 30e3);
 const rebank = () => setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('#bankroll')) renderBankroll(); }, 0);
 document.addEventListener('change', e => { if (e.target.id === 'goalIn') { ls.set('fl-goal', Math.max(0, +e.target.value || 0)); rebank(); } if (e.target.id === 'limIn2') { ls.set('fl-limit', Math.max(0, +e.target.value || 0)); renderGuard(); renderSafe(); rebank(); } if (e.target.id === 'stateSel0' && e.target.value) { ls.set('fl-state', e.target.value); renderAll(); } });
+$('#ckQ').addEventListener('input', e => { UI.ckQ = e.target.value; renderCheck(); });
+$('#ckSport').addEventListener('change', e => { UI.ckSp = e.target.value; renderCheck(); });
 $('#ckSel').addEventListener('change', e => { UI.ck = +e.target.value; UI.ckBook = null; UI.ckPrice = null; renderCheck(); });
 $('#ckBook').addEventListener('change', e => { UI.ckBook = e.target.value; UI.ckPrice = null; renderCheck(); });
 $('#ckPrice').addEventListener('input', e => { UI.ckPrice = e.target.value; renderCheck(); });

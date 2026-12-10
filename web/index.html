@@ -399,7 +399,7 @@ details.add summary::-webkit-details-marker{display:none}
     <div class="ctl"><div class="sg" id="toolSeg" role="group" aria-label="Tool"><button type="button" data-tool="ck" aria-pressed="true">Check a bet</button><button type="button" data-tool="fb" aria-pressed="false">Free bet</button><button type="button" data-tool="sz" aria-pressed="false">Bet sizer</button><button type="button" data-tool="bo" aria-pressed="false">Boost</button><button type="button" data-tool="pl" aria-pressed="false">Parlay</button><button type="button" data-tool="cv" aria-pressed="false">Convert</button></div></div>
     <div class="card pad tool flds" id="tool-ck">
       <p class="note" style="margin:0 0 4px">Looking at a bet in your sportsbook app? Pick it here, enter the price you see, and we will tell you if it is worth taking.</p>
-      <div id="ckBox"><label class="f">The bet<select id="ckSel"></select></label>
+      <div id="ckBox"><div class="pair"><label class="f">Search<input id="ckQ" type="search" placeholder="Team or player" autocomplete="off"></label><label class="f">Sport<select id="ckSport"></select></label></div><label class="f">The bet<select id="ckSel"></select></label>
       <div class="pair"><label class="f">Sportsbook<select id="ckBook"></select></label><label class="f">Price you see<input id="ckPrice" inputmode="text" placeholder="+110"></label></div></div>
       <div id="ckRes"></div>
     </div>
