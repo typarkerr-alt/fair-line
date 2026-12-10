@@ -804,6 +804,7 @@ function renderSetup() {
     if (ST.isAdmin) html += `<h2 class="sec">Data (admin)</h2><div class="card"><div class="stats"><div><b>${p ? esc(ago(p.at)) : '—'}</b><span>Last pull</span></div><div><b>${p && p.credits_remaining != null ? Number(p.credits_remaining).toLocaleString() : '—'}</b><span>Credits left</span></div><div><b>${p ? p.events : '—'}</b><span>Games</span></div><div><b>${p ? p.picks : '—'}</b><span>Market picks</span></div></div>${p && p.note ? `<p class="note" style="margin:0 16px 12px">Note: ${esc(p.note)}</p>` : ''}<div class="btns"><button class="btn sm a" type="button" id="pullNow">Pull now</button><button class="btn sm g" type="button" id="pauseBtn">${A.paused ? 'Resume refresh' : 'Pause refresh'}</button></div></div>`;
   }
   $('#statusCard').innerHTML = html;
+  { const so = $('#soBtn'); if (so) so.hidden = !(ST.user && !DEMO); }
   renderPushRow(); renderAlerts(); pushStatus();
   if (DEMO) renderLocalUrl();
   const lim = b => ST.limits[b] || { status: 'open', max_stake: null };
@@ -1185,7 +1186,7 @@ document.addEventListener('click', async ev => {
   else if (t.id === 'joinLive') { if (DEMO) return toast('Create an account to join'); try { await q(sb.from('live_waitlist').upsert({ user_id: session.user.id, email: session.user.email })); ST.waitlisted = true; renderSetup(); toast('You’re on the list'); } catch (e) { toast('Could not join: ' + e.message); } }
   else if (t.id === 'exportMe') { try { const r = await callFn('account', 'export'); if (r) { const u = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = 'fair-line-my-data.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); } } catch (e) { toast('Failed: ' + e.message); } }
   else if (t.id === 'delMe') { if ($('#delConfirm').value.trim() !== 'DELETE') return toast('Type DELETE to confirm'); try { await callFn('account', 'delete', { confirm: 'DELETE' }); await sb.auth.signOut(); toast('Account deleted'); setTimeout(() => location.reload(), 800); } catch (e) { toast('Failed: ' + e.message); } }
-  else if (t.id === 'signOut') { await sb.auth.signOut(); location.reload(); }
+  else if (t.id === 'signOut' || t.id === 'soBtn') { await sb.auth.signOut(); location.reload(); }
 });
 $('#v-setup').addEventListener('change', ev => {
   const el = ev.target, d = el.dataset;

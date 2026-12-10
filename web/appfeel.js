@@ -145,11 +145,11 @@
       var kids = Array.prototype.slice.call(set.children), groups = [], cur = null;
       kids.forEach(function (k) {
         if (k.tagName === 'H2' && k.classList.contains('sec')) { cur = { title: k.textContent, els: [], hint: '' }; groups.push(cur); k.remove(); }
-        else if (cur && k.id !== 'adminOnly' && !(k.tagName === 'P' && k.classList.contains('note') && k.textContent.indexOf('Bet only') === 0)) cur.els.push(k);
+        else if (cur && k.id !== 'adminOnly' && k.id !== 'soBtn' && !(k.tagName === 'P' && k.classList.contains('note') && k.textContent.indexOf('Bet only') === 0)) cur.els.push(k);
       });
       var hints = { 'Display': 'State, theme, odds format', 'Play it safe': 'Limits and breaks', 'Your sportsbooks': 'Which books you use', 'Bet sizing': 'Bankroll and Kelly', 'What counts as a pick': 'Edge and confidence', 'About': 'Feedback, tour, legal' };
       groups.forEach(function (g) { g.hint = hints[g.title] || ''; });
-      var sc = q('#statusCard'); groups.unshift({ title: 'Data source', hint: 'Demo or live odds', els: [sc] });
+      var sc = q('#statusCard'); groups.unshift({ title: 'Account and data', hint: 'Sign out, live odds', els: [sc] });
       acc(set, groups);
     }
     var ln = q('#v-learn .wrap'); if (ln && !ln.dataset.acc) {
