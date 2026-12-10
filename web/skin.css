@@ -208,3 +208,11 @@ details.acc>.accb>.note{margin:8px 16px!important}
 details.acc>.accb>div:not(.card){padding:0}
 #v-setup details.acc>.accb>.card.grp{margin:0}
 #bankroll .pair{display:none}
+
+.cklist{margin:-6px 0 12px;max-height:280px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);-webkit-overflow-scrolling:touch}
+.cklist[hidden]{display:none}
+.cklist button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:12px 14px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.cklist button:last-child{border-bottom:0}
+.cklist button:active{background:var(--bg2)}
+.cklist button b{font-size:16px}
+.cklist button span{font-size:12.5px;color:var(--mute)}
