@@ -152,7 +152,9 @@ const logPick = p => { addBet({ source: 'pick', event_id: p.event_id, sport_key:
 const SAVED = '★ Saved';
 const sportsInData = () => ['All', SAVED, ...new Set([...ST.events.values()].map(e => e.sport_title))];
 const saved = () => new Set(ls.get('fl-saved', []));
-const sportOpts = () => sportsInData().map(s => `<option value="${esc(s)}"${UI.sport === s ? ' selected' : ''}>${s === 'All' ? 'All sports' : esc(s)}</option>`).join('');
+const SPI = { nfl: '🏈', 'ncaa football': '🏈', ncaaf: '🏈', nba: '🏀', ncaab: '🏀', 'ncaa basketball': '🏀', nhl: '🏒', mlb: '⚾', epl: '⚽', mls: '⚽', soccer: '⚽', 'la liga': '⚽', 'champions league': '⚽', 'uefa champions league': '⚽' };
+const sIco = t => { const k = String(t || '').toLowerCase(); const hit = SPI[k] || Object.entries(SPI).find(([n]) => k.includes(n))?.[1]; return hit ? hit + ' ' : ''; };
+const sportOpts = () => sportsInData().map(s => `<option value="${esc(s)}"${UI.sport === s ? ' selected' : ''}>${s === 'All' ? 'All sports' : sIco(s) + esc(s)}</option>`).join('');
 const inSport = x => UI.sport === 'All' || (UI.sport === SAVED ? saved().has(x.event_id || (x.event && x.event.id)) : false) || (x.sport_title || (x.event && x.event.sport_title)) === UI.sport;
 const seg = (items, cur, attr) => items.map(([k, t]) => `<button type="button" data-${attr}="${esc(k)}" aria-pressed="${cur === k}">${esc(t)}</button>`).join('');
 function renderSrc() {
@@ -542,10 +544,10 @@ function renderPicks() {
   $('#top').innerHTML = T ? `<div class="tk"><div class="tkh"><span>Top pick</span><span>${starBtn(T.event_id)} <span class="gp ${T.grade}" aria-label="Grade ${T.grade}">${T.grade}</span></span></div>
     <h2>${esc(T.label)} <span class="num">${E.fAm(T.price)}</span></h2>
     <p class="meta">${oldPill(T.event_id)}${injPill(T)}${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
-    <div class="tkn"><div><b class="a">${fP(T.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(T.fair_p, 1)}</b><span>Real win chance</span></div><div><b>${pc(T.conf)}</b><span>Confidence</span></div><div><b>${usd(T.stake)}</b><span>Suggested bet</span></div></div>
+    <div class="tkn"><div><b class="a">${fP(T.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(T.fair_p, 1)}</b><span>Real win chance</span></div><div><b class="cfd"><i class="ring" style="--p:${Math.round(T.conf * 100)}"></i>${pc(T.conf)}</b><span>Confidence</span></div><div><b>${usd(T.stake)}</b><span>Suggested bet</span></div></div>
     <div class="tka"><a class="btn a"${href(T.link)}>Bet ${usd(T.stake)} at ${esc(E.bookName(T.book))} ${ext}</a><button class="btn g" type="button" data-log="0">Log</button></div>
     <p class="why">${esc(whyText(T))}</p></div><div class="card pad evcard"><h3>Why this is a good bet</h3>${evBlock(T)}</div>`
-    : `<div class="card pad" style="margin-top:14px;text-align:center"><h3 style="font-size:18px">No bet clears the bar</h3><p class="note" style="margin:6px auto 0;max-width:46ch">Most lines are fair most of the time. ${DEMO && !ST.local ? '' : "You'll get an alert the moment one shows up."}</p></div>`;
+    : `<div class="card pad empt" style="margin-top:14px;text-align:center"><i class="eic">✓</i><h3 style="font-size:18px">No bet clears the bar</h3><p class="note" style="margin:6px auto 0;max-width:46ch">Most lines are fair most of the time. ${DEMO && !ST.local ? '' : "You'll get an alert the moment one shows up."}</p></div>`;
   const arbs = ST.arbs.filter(inSport);
   $('#arbs').innerHTML = arbs.map(a => {
     const tot = Math.max(50, Math.round(ST.cfg.bankroll * 0.1));
@@ -634,7 +636,7 @@ function renderBoard() {
     const a = E.analyze(g, cfg), ev = g.event;
     const outs = a.outs.map(o => { if (o.win) n++; return `<div class="out"><div class="o1"><b>${esc(o.label)}</b><span>${pc(o.fair, 1)} real chance · fair ${E.fAm(1 / o.fair)}</span><i class="pbar"><i style="width:${pc(o.fair, 1)}"></i></i></div>${priceBtn(o)}${evCell(o)}</div>`; }).join('');
     const hold = a.sum === null ? '' : ` · best-price margin ${a.sum < 1 ? '<b class="pos">' + fP(a.sum - 1, 2) + '</b>' : pc(a.sum - 1, 1)}`;
-    return `<article class="card game"><header class="gh"><div><h3 class="mu">${starBtn(ev.id)}<span class="tm">${tbadge(ev.away)}${esc(ev.away)}</span><span class="at">@</span><span class="tm">${tbadge(ev.home)}${esc(ev.home)}</span></h3><p>${oldPill(ev.id)}${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${a.outs.length === 2 && UI.mkt === 'h2h' ? `<div class="split" role="img" aria-label="Win chance"><i style="width:${(a.outs[0].fair * 100).toFixed(1)}%"></i></div><div class="splitl"><span>${esc(a.outs[0].label)} <b>${pc(a.outs[0].fair, 0)}</b></span><span><b>${pc(a.outs[1].fair, 0)}</b> ${esc(a.outs[1].label)}</span></div>` : ''}${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
+    return `<article class="card game"><header class="gh"><div><h3 class="mu">${starBtn(ev.id)}<span class="tm">${tbadge(ev.away)}${esc(ev.away)}</span><span class="at">@</span><span class="tm">${tbadge(ev.home)}${esc(ev.home)}</span></h3><p>${oldPill(ev.id)}${sIco(ev.sport_title)}${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${a.outs.length === 2 && UI.mkt === 'h2h' ? `<div class="split" role="img" aria-label="Win chance"><i style="width:${(a.outs[0].fair * 100).toFixed(1)}%"></i></div><div class="splitl"><span>${esc(a.outs[0].label)} <b>${pc(a.outs[0].fair, 0)}</b></span><span><b>${pc(a.outs[1].fair, 0)}</b> ${esc(a.outs[1].label)}</span></div>` : ''}${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
   }).join('') || '<p class="empty">No games match. Try clearing the search or switching sport.</p>';
   $('#bSub').textContent = `${gs.length} game${gs.length === 1 ? '' : 's'} · ${n} price${n === 1 ? '' : 's'} worth betting, highlighted green`;
   $('#bNote').textContent = 'Tap a price to open that sportsbook.';

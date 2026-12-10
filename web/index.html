@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Fair Line</title>
 <meta name="claude:search" content="Fair Line is a sports betting app that ranks the best bets across sportsbooks by expected value, with an odds board, player props, a bet tracker with closing line value, and tools for bet sizing, free bets and boosts. It has a clean white and black interface with an emerald accent, a dark top-pick card and a bottom tab bar, like a modern fintech or trading app.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Fair Line: bet smarter with the math on your side">
+<meta property="og:description" content="Free odds comparison that removes the sportsbook margin, finds +EV bets, and tells you how much to stake.">
+<meta property="og:image" content="https://typarkerr-alt.github.io/fair-line/og.png">
+<meta property="og:url" content="https://typarkerr-alt.github.io/fair-line/">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Ranks the best sports bets across sportsbooks by expected value, with live odds, player props, alerts and closing line tracking.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
@@ -277,7 +283,7 @@ details.all[open] summary::after{transform:rotate(-135deg)}
   <div class="wrap">
     <div class="ph"><h1>Odds</h1><p id="bSub"></p></div>
     <div class="ctl"><div class="sg" id="bMkt" role="group" aria-label="Market"></div><select class="sel" id="bSport" aria-label="Sport"></select></div>
-    <div id="boardWrap"><div class="ctl" style="padding-top:0"><input class="sel" id="bSearch" type="search" placeholder="Search a team" aria-label="Search a team" style="flex:1"></div><div id="soon"></div><div id="games"></div></div>
+    <div id="boardWrap"><div class="ctl" style="padding-top:0"><input class="sel" id="bSearch" type="search" placeholder="Search a team" aria-label="Search a team" style="flex:1"></div><div id="soon"></div><div id="games"><div class="skl" style="height:210px;margin-top:12px"></div><div class="skl" style="height:210px;margin-top:12px"></div></div></div>
     <div id="booksWrap" hidden></div>
     <div id="propsWrap" hidden>
       <div class="ctl"><select class="sel" id="prGame" aria-label="Game" style="flex:1"></select></div>
@@ -520,6 +526,7 @@ details.add summary::-webkit-details-marker{display:none}
 <div id="splash" aria-hidden="true"><svg width="76" height="76" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0b0c"/><path d="M96 286h320" stroke="#fff" stroke-opacity=".5" stroke-width="26" stroke-dasharray="40 44" stroke-linecap="round"/><path d="M100 388l100-80 74 50 128-158" stroke="#00c076" stroke-width="46" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="410" cy="186" r="40" fill="#00c076"/></svg><b>Fair Line</b></div>
 <div id="ptr" aria-hidden="true"><span></span></div>
 <div id="sheet" class="sheet" hidden><div class="sheetc"><div class="sheeth"><b id="sheetT"></b><button type="button" id="sheetX">Done</button></div><iframe id="sheetF" title="Document"></iframe></div></div>
+<div id="net" class="net" role="status" hidden>You are offline. Showing the last prices we saved.</div>
 <div class="toast" id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 <script src="appfeel.js" defer></script>

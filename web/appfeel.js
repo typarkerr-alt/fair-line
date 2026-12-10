@@ -64,6 +64,43 @@
     ptr.style.opacity = 0; ptr.style.transform = 'translateY(-30px)'; dy = 0;
   }, { passive: true });
 
+
+  // ---- count-up on headline numbers (each distinct value animates once) ----
+  const seen = new Set();
+  const countUp = el => {
+    if (el.dataset.cuBusy || el.dataset.cu) return;
+    const t = el.textContent, m = t.match(/^([^0-9+\-]*)([+\-]?)(\d[\d,]*\.?\d*)(.*)$/);
+    el.dataset.cu = '1';
+    if (!m || seen.has(t) || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    seen.add(t);
+    const end = parseFloat(m[3].replace(/,/g, '')), dec = (m[3].split('.')[1] || '').length, comma = m[3].includes(',');
+    if (!isFinite(end) || end === 0) return;
+    el.dataset.cuBusy = '1';
+    const t0 = performance.now(), D = 700;
+    const f = now => {
+      const k = Math.min(1, (now - t0) / D), v = end * (1 - Math.pow(1 - k, 3)), n = dec ? v.toFixed(dec) : String(Math.round(v));
+      el.textContent = k < 1 ? m[1] + m[2] + (comma ? Number(n).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : n) + m[4] : t;
+      if (k < 1) requestAnimationFrame(f); else delete el.dataset.cuBusy;
+    };
+    requestAnimationFrame(f);
+  };
+  let pend = false;
+  new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; document.querySelectorAll('.tkn b:not(.cfd),.glance b,.cvr b').forEach(countUp); }); }).observe(document.body, { childList: true, subtree: true });
+
+  // ---- offline banner ----
+  const net = $('#net'), sync = () => { if (net) net.hidden = navigator.onLine; };
+  addEventListener('online', sync); addEventListener('offline', sync); sync();
+
+  // ---- tell people when a new version took over ----
+  if ('serviceWorker' in navigator) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!had) return;
+      const t = $('#toast'); if (!t) return; t.innerHTML = 'Updated. <u>Tap to reload</u>'; t.classList.add('on'); t.style.pointerEvents = 'auto';
+      t.onclick = () => location.reload(); setTimeout(() => { t.classList.remove('on'); t.style.pointerEvents = ''; }, 8000);
+    });
+  }
+
   // ---- block pinch and gesture zoom (double-tap zoom is handled by touch-action in skin.css) ----
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(g => document.addEventListener(g, e => e.preventDefault()));
 })();
