@@ -126,3 +126,20 @@ main>section:not([hidden]),.view:not([hidden]){animation:flIn .34s cubic-bezier(
 @keyframes ringIn{from{background:conic-gradient(var(--tka,#22d487) 0%,rgb(255 255 255/.16) 0)}}
 .empt .eic{display:grid;place-items:center;width:52px;height:52px;margin:0 auto 10px;border-radius:50%;font-style:normal;font-size:26px;font-weight:700;color:var(--acci);background:var(--accb)}
 .net{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top,0px));z-index:70;padding:10px 14px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;text-align:center;box-shadow:0 8px 24px rgb(0 0 0/.25);animation:flIn .3s both}
+
+/* ---- round 3: depth, spacing and feedback ---- */
+.top{transition:box-shadow .25s,background .25s}
+.top.sc{box-shadow:0 6px 24px rgb(0 0 0/.08);background:color-mix(in srgb,var(--bg) 92%,transparent)}
+.card label.f{margin-top:14px}
+.card label.f:first-child,.pair label.f,.pair3 label.f{margin-top:0}
+.card .pair,.card .pair3{margin-top:14px}
+.card .pair:first-child,.card .pair3:first-child{margin-top:0}
+label.f input,label.f select,label.f textarea{min-height:48px}
+.toast{display:flex;align-items:center;gap:9px;padding:13px 18px;border-radius:18px;box-shadow:0 14px 36px rgb(0 0 0/.3);transition:opacity .25s,transform .4s cubic-bezier(.2,1.4,.4,1)}
+.toast::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.toast.on{transform:translate(-50%,0) scale(1)}
+.toast:not(.on){transform:translate(-50%,24px) scale(.96)}
+.pop{animation:popIn .5s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes popIn{0%{transform:scale(.85)}60%{transform:scale(1.04)}100%{transform:none}}
+.edge-hint{position:fixed;left:0;top:0;bottom:0;width:26px;z-index:60}
+@media (prefers-reduced-motion:reduce){.pop{animation:none}}

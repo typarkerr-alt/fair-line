@@ -16,7 +16,7 @@ const ago = t => { const m = Math.round((Date.now() - Date.parse(t)) / 6e4); ret
 const shortGame = g => String(g || '').split(' at ').map(E.short).join(' @ ');
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage off */ } } };
 const ext = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>';
-const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2800); };
+const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.remove('pop'); void t.offsetWidth; t.classList.add('on', 'pop'); try { if (navigator.vibrate) navigator.vibrate(12); } catch {} clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2800); };
 const href = u => (u && /^https:\/\//.test(u) ? ` href="${esc(u)}" target="_blank" rel="noopener"` : '');
 
 const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;

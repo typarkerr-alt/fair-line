@@ -101,6 +101,25 @@
     });
   }
 
+
+  // ---- header gets depth once you scroll ----
+  const top = document.querySelector('.top');
+  if (top) addEventListener('scroll', () => top.classList.toggle('sc', scrollY > 8), { passive: true });
+
+  // ---- each tab remembers where you were ----
+  const pos = {}, key = () => (location.hash || '#picks').replace(/^#(game\/.*)$/, '#$1');
+  let cur = key();
+  addEventListener('hashchange', () => {
+    pos[cur] = scrollY; cur = key();
+    const y = pos[cur] || 0;
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: y, behavior: 'instant' })));
+  });
+
+  // ---- swipe in from the left edge to go back from a game page ----
+  let ex = 0, ey = 0, edge = false;
+  addEventListener('touchstart', e => { const t = e.touches[0]; edge = t.clientX < 24 && location.hash.startsWith('#game/'); ex = t.clientX; ey = t.clientY; }, { passive: true });
+  addEventListener('touchend', e => { if (!edge) return; edge = false; const t = e.changedTouches[0]; if (t.clientX - ex > 70 && Math.abs(t.clientY - ey) < 60) { if (navigator.vibrate) try { navigator.vibrate(8); } catch {} history.length > 1 ? history.back() : (location.hash = '#board'); } }, { passive: true });
+
   // ---- block pinch and gesture zoom (double-tap zoom is handled by touch-action in skin.css) ----
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(g => document.addEventListener(g, e => e.preventDefault()));
 })();
