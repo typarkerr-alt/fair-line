@@ -123,3 +123,60 @@
   // ---- block pinch and gesture zoom (double-tap zoom is handled by touch-action in skin.css) ----
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(g => document.addEventListener(g, e => e.preventDefault()));
 })();
+
+
+/* ---- calmer pages: accordions, tappable game cards ---- */
+(function () {
+  function acc(wrap, groups) {
+    groups.forEach(function (g) {
+      var els = g.els.filter(Boolean); if (!els.length) return;
+      var d = document.createElement('details'); d.className = 'acc' + (g.cls ? ' ' + g.cls : '');
+      var s = document.createElement('summary'); s.innerHTML = '<span>' + g.title + '</span>' + (g.hint ? '<small>' + g.hint + '</small>' : ''); d.appendChild(s);
+      var b = document.createElement('div'); b.className = 'accb'; d.appendChild(b);
+      els[0].parentNode.insertBefore(d, els[0]);
+      els.forEach(function (e) { b.appendChild(e); });
+      if (g.open) d.open = true;
+    });
+  }
+  function build() {
+    var q = function (s) { return document.querySelector(s); };
+    var set = q('#v-setup .wrap'); if (set && !set.dataset.acc) {
+      set.dataset.acc = 1;
+      var kids = Array.prototype.slice.call(set.children), groups = [], cur = null;
+      kids.forEach(function (k) {
+        if (k.tagName === 'H2' && k.classList.contains('sec')) { cur = { title: k.textContent, els: [], hint: '' }; groups.push(cur); k.remove(); }
+        else if (cur && k.id !== 'adminOnly' && !(k.tagName === 'P' && k.classList.contains('note') && k.textContent.indexOf('Bet only') === 0)) cur.els.push(k);
+      });
+      var hints = { 'Display': 'State, theme, odds format', 'Play it safe': 'Limits and breaks', 'Your sportsbooks': 'Which books you use', 'Bet sizing': 'Bankroll and Kelly', 'What counts as a pick': 'Edge and confidence', 'About': 'Feedback, tour, legal' };
+      groups.forEach(function (g) { g.hint = hints[g.title] || ''; });
+      var sc = q('#statusCard'); groups.unshift({ title: 'Data source', hint: 'Demo or live odds', els: [sc] });
+      acc(set, groups);
+    }
+    var ln = q('#v-learn .wrap'); if (ln && !ln.dataset.acc) {
+      ln.dataset.acc = 1;
+      var h = ln.querySelectorAll('h2.sec');
+      var sim = ln.querySelector('.card.tool');
+      var lc = q('#lcards'); if (lc) lc.style.display = 'none';
+      var tour = ln.querySelector('[data-tour]'); var tourWrap = tour && tour.parentNode;
+      var gl = q('#glossary'), ls = q('#lessons');
+      h.forEach(function (x) { x.remove(); });
+      acc(ln, [
+        { title: 'Lessons', hint: 'Short and plain', els: [ls], open: true },
+        { title: 'Glossary', hint: 'Betting terms', els: [gl] },
+        { title: 'See luck vs. edge', hint: 'Interactive simulator', els: [sim] }
+      ]);
+    }
+    var bt = q('#v-bets .wrap'); if (bt && !bt.dataset.acc) {
+      bt.dataset.acc = 1;
+      var fig = q('#chart'); var card = fig && fig.closest('.card');
+      if (card) { var t = card.querySelector('h3'); if (t) t.remove(); acc(bt, [{ title: 'Profit vs expected', hint: 'Chart', els: [card] }]); }
+      var hh = bt.querySelector('h2.sec'); if (hh) hh.textContent = 'Your bets';
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+  /* tap a game's header to open its page */
+  document.addEventListener('click', function (ev) {
+    var gh = ev.target.closest && ev.target.closest('.game .gh'); if (!gh || ev.target.closest('button,a')) return;
+    var a = gh.closest('.game').querySelector('a[href^="#game"]'); if (a) location.hash = a.getAttribute('href');
+  });
+})();

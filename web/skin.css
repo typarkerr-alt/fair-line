@@ -183,3 +183,28 @@ details.evcard>*:last-child{margin-bottom:18px}
 #v-picks #stateAsk{order:7}
 #v-picks #arbs,#v-picks #scan{order:8}
 #v-picks #moreInfo{order:9}
+
+/* ---- round 2: calmer pages ---- */
+.view:not(#v-board):not(#v-picks) .ph p{display:none}
+#soon{display:none!important}
+.game .o1 span,.game .pbar{display:none}
+.game .out{padding-top:10px;padding-bottom:10px}
+.game .gh p{margin-top:2px}
+.game div[style*="padding:0 16px"]{display:none}
+.game .gh{cursor:pointer}
+.game .gh::after{content:"";width:9px;height:9px;border-right:2.5px solid var(--mute);border-top:2.5px solid var(--mute);transform:rotate(45deg);align-self:center;margin-left:8px;flex:none;opacity:.6}
+#bNote,#v-tools .tool>.note:first-child{display:none}
+#boardWrap>.ctl{padding-bottom:0}
+button.more{width:100%;margin:12px 0}
+details.acc{background:var(--card);border-radius:22px;margin-top:12px;box-shadow:var(--sh);overflow:hidden}
+details.acc>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:17px 18px;font-weight:650;font-size:17px;cursor:pointer}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary small{margin-left:auto;color:var(--mute);font-weight:500;font-size:13px}
+details.acc>summary::after{content:"";width:9px;height:9px;border-right:2.5px solid var(--mute);border-bottom:2.5px solid var(--mute);transform:rotate(45deg);transition:transform .25s;flex:none;margin:-3px 4px 0 6px}
+details.acc[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+details.acc>.accb{padding:0 0 6px;border-top:1px solid var(--line)}
+details.acc>.accb>.card,details.acc>.accb>.card.pad{box-shadow:none;border-radius:0;margin:0;background:transparent}
+details.acc>.accb>.note{margin:8px 16px!important}
+details.acc>.accb>div:not(.card){padding:0}
+#v-setup details.acc>.accb>.card.grp{margin:0}
+#bankroll .pair{display:none}

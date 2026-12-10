@@ -636,12 +636,14 @@ function renderBoard() {
   const gs = ST.groups.filter(g => g.market === UI.mkt && inSport(g) && (!qs || (g.event.home + ' ' + g.event.away).toLowerCase().includes(qs))).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time));
   $('#soon').innerHTML = ''; renderSoon();
   let n = 0;
-  $('#games').innerHTML = gs.map(g => {
+  const gAll = UI.allG || qs, gShown = gAll ? gs : gs.slice(0, 8);
+  $('#games').innerHTML = gShown.map(g => {
     const a = E.analyze(g, cfg), ev = g.event;
     const outs = a.outs.map(o => { if (o.win) n++; return `<div class="out"><div class="o1"><b>${esc(o.label)}</b><span>${pc(o.fair, 1)} real chance · fair ${E.fAm(1 / o.fair)}</span><i class="pbar"><i style="width:${pc(o.fair, 1)}"></i></i></div>${priceBtn(o)}${evCell(o)}</div>`; }).join('');
     const hold = a.sum === null ? '' : ` · best-price margin ${a.sum < 1 ? '<b class="pos">' + fP(a.sum - 1, 2) + '</b>' : pc(a.sum - 1, 1)}`;
     return `<article class="card game"><header class="gh"><div><h3 class="mu">${starBtn(ev.id)}<span class="tm">${tbadge(ev.away)}${esc(ev.away)}</span><span class="at">@</span><span class="tm">${tbadge(ev.home)}${esc(ev.home)}</span></h3><p>${oldPill(ev.id)}${sIco(ev.sport_title)}${esc(ev.sport_title)} · ${when(ev.commence_time)}</p></div>${isLive(ev.commence_time) ? '<span class="pill live">Live</span>' : ''}</header>${a.outs.length === 2 && UI.mkt === 'h2h' ? `<div class="split" role="img" aria-label="Win chance"><i style="width:${(a.outs[0].fair * 100).toFixed(1)}%"></i></div><div class="splitl"><span>${esc(a.outs[0].label)} <b>${pc(a.outs[0].fair, 0)}</b></span><span><b>${pc(a.outs[1].fair, 0)}</b> ${esc(a.outs[1].label)}</span></div>` : ''}${outs}<details class="all"><summary>Compare all ${a.books.length} books${hold}</summary>${bookTable(a)}</details><div style="padding:0 16px 14px">${gameLink(ev.id)}</div></article>`;
-  }).join('') || '<p class="empty">No games match. Try clearing the search or switching sport.</p>';
+  }).join('') + (gs.length > 8 && !qs ? `<button class="btn g more" type="button" data-gmore="1">${UI.allG ? 'Show fewer games' : 'Show ' + (gs.length - 8) + ' more games'}</button>` : '') || '<p class="empty">No games match. Try clearing the search or switching sport.</p>';
+  n = gs.reduce((s, g) => s + E.analyze(g, cfg).outs.filter(o => o.win).length, 0);
   $('#bSub').textContent = `${gs.length} game${gs.length === 1 ? '' : 's'} · ${n} price${n === 1 ? '' : 's'} worth betting, highlighted green`;
   $('#bNote').textContent = 'Tap a price to open that sportsbook.';
 }
@@ -1142,6 +1144,7 @@ document.addEventListener('click', async ev => {
   else if (d.game) location.hash = '#game/' + encodeURIComponent(d.game);
   else if (d.recimg) recordImage();
   else if (d.recap) { if (RECAP) RECAP.closed = true; renderRecap(); }
+  else if (d.gmore !== undefined) { UI.allG = !UI.allG; renderBoard(); }
   else if (d.pmore !== undefined) { UI.all = !UI.all; renderPicks(); }
   else if (d.deckgo !== undefined) deckGo();
   else if (d.deck) { d.deck === 'close' ? deckClose() : d.deck === 'saved' ? (deckClose(), UI.sport = SAVED, renderAll()) : deckAct(d.deck); }
