@@ -219,11 +219,13 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <main id="app" hidden>
 <section class="view" id="v-picks">
   <div class="wrap">
-    <div class="ph"><h1>Best bets</h1><p id="pSub"></p></div>
+    <div class="ph"><h1>Best bets</h1><p id="pSub"></p><p class="fresh" id="fresh1"></p></div>
     <div id="guard"></div>
     <div id="stateNote"></div>
     <div id="top"><div class="skl" style="height:260px;margin-top:14px"></div></div>
     <div class="acts"><button class="btn a" type="button" data-deckgo="1">Swipe through picks</button><button class="btn g" type="button" data-ckgo="1">Check a bet</button></div>
+    <div id="recLink"></div>
+    <div id="alertAsk"></div>
     <div id="recap"></div>
     <div id="scan"></div>
     <div id="arbs"></div>
@@ -285,7 +287,7 @@ details.all[open] summary::after{transform:rotate(-135deg)}
 </style>
 <section class="view" id="v-board" hidden>
   <div class="wrap">
-    <div class="ph"><h1>Odds</h1><p id="bSub"></p></div>
+    <div class="ph"><h1>Odds</h1><p id="bSub"></p><p class="fresh" id="fresh2"></p></div>
     <div class="ctl"><div class="sg" id="bMkt" role="group" aria-label="Market"></div><select class="sel" id="bSport" aria-label="Sport"></select></div>
     <div id="boardWrap"><div class="ctl" style="padding-top:0"><input class="sel" id="bSearch" type="search" placeholder="Search a team" aria-label="Search a team" style="flex:1"></div><div id="soon"></div><div id="games"><div class="skl" style="height:210px;margin-top:12px"></div><div class="skl" style="height:210px;margin-top:12px"></div></div></div>
     <div id="booksWrap" hidden></div>
@@ -371,6 +373,13 @@ details.add summary::-webkit-details-marker{display:none}
 .tool{margin-top:12px}
 </style>
 <section class="view" id="v-game" hidden><div class="wrap" id="gameBody"></div></section>
+<section class="view" id="v-record" hidden>
+  <div class="wrap">
+    <div class="ph"><a class="back" href="#picks">‹ Best bets</a><h1>Track record</h1></div>
+    <div id="recBody"></div>
+  </div>
+</section>
+
 <section class="view" id="v-learn" hidden>
   <div class="wrap">
     <div class="ph"><h1>Learn</h1><p>How Fair Line finds good bets, and why patience pays.</p></div>

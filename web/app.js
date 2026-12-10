@@ -234,7 +234,7 @@ function renderPushRow() {
 async function pushStatus() {
   if (DEMO || !pushOK()) { PUSH = 'unsupported'; if (DEMO) { const el = $('#pushRow'); if (el) el.innerHTML = '<span>Push notifications<small>Sign in to turn these on</small></span>'; return; } }
   else try { const reg = await navigator.serviceWorker.ready, s = await reg.pushManager.getSubscription(); PUSH = s ? 'on' : Notification.permission === 'denied' ? 'denied' : 'off'; } catch (_) { PUSH = 'unsupported'; }
-  renderPushRow();
+  renderPushRow(); renderAlertAsk();
 }
 async function pushToggle(on) {
   try {
@@ -844,17 +844,18 @@ function loadPasted(txt) {
 }
 
 /* ---------- routing and events ---------- */
-const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup'];
+const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup', 'record'];
 let LASTV = 'picks';
 function route() {
   const h = location.hash.slice(1), isGame = h.startsWith('game/'), v = isGame ? 'board' : VIEWS.includes(h) ? h : 'picks';
   track(isGame ? 'view_game' : 'view_' + v);
   $('#v-game').hidden = !isGame;
   if (isGame) renderGame(decodeURIComponent(h.slice(5)));
-  for (const x of VIEWS) { $('#v-' + x).hidden = isGame || x !== v; const t = $('#t-' + x); if (t) t.setAttribute('aria-current', x === v ? 'page' : 'false'); }
+  for (const x of VIEWS) { $('#v-' + x).hidden = isGame || x !== v; const t = $('#t-' + x); if (t) t.setAttribute('aria-current', x === v || (x === 'picks' && v === 'record') ? 'page' : 'false'); }
   $('#gear').setAttribute('aria-current', v === 'setup' ? 'page' : 'false');
   if (v === 'bets') requestAnimationFrame(drawChart);
   if (v === 'learn') requestAnimationFrame(renderLearn);
+  if (v === 'record') renderRecord();
   if (v !== 'setup') LASTV = v;
   if (v === 'picks' && ST.picks.length) ls.set('fl-seen', ST.picks.map(p => p.id).slice(0, 300));
   renderBadge();
@@ -947,6 +948,70 @@ function renderScore() {
 
 /* ---------- new picks badge ---------- */
 let SEEN0, NEW = new Set();
+
+/* ---------- track record ---------- */
+function sampleResults() {
+  const out = [], games = [['NFL', 'Cardinals ML'], ['NBA', 'Nuggets -1.5'], ['NHL', 'Avalanche ML'], ['NBA', 'Over 226.5'], ['NFL', 'Steelers +3'], ['NCAAB', 'Hens ML']];
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 120; i++) {
+    const g = games[i % games.length], clv = (rnd() - 0.38) * 0.05, fp = 0.35 + rnd() * 0.3;
+    out.push({ id: 's' + i, sport_title: g[0], label: g[1], game: 'Sample game', grade: ['A', 'B', 'B', 'C'][i % 4], book: ['draftkings', 'fanduel', 'betmgm'][i % 3], price: 1 / fp * (1 + clv), closing_fair: fp, clv, beat: clv > 0, commence_time: new Date(Date.now() - (120 - i) * 6 * 36e5).toISOString() });
+  }
+  return out.reverse();
+}
+function recStats() {
+  const sample = DEMO, R = (sample ? sampleResults() : (ST.results || [])).filter(r => r.clv !== null && r.clv !== undefined);
+  const n = R.length, beat = R.filter(r => r.beat).length, avg = n ? R.reduce((s, r) => s + Number(r.clv), 0) / n : 0;
+  return { R, n, beat, avg, sample };
+}
+function renderRecLink() {
+  const { n, beat, avg, sample } = recStats(), el = $('#recLink');
+  if (n < 10) { el.innerHTML = ''; return; }
+  el.innerHTML = `<a class="rec" href="#record"><span class="rk"><b>Track record</b><small>${sample ? 'Sample data' : n + ' bets graded'}</small></span><span class="rv"><b>${pc(beat / n)}</b><small>beat the close</small></span><span class="rv"><b class="${avg >= 0 ? 'pos' : 'neg'}">${fP(avg, 1)}</b><small>avg edge kept</small></span><i class="chev"></i></a>`;
+}
+function renderRecord() {
+  const { R, n, beat, avg, sample } = recStats();
+  if (n < 10) { $('#recBody').innerHTML = `<div class="card pad"><h3 style="font-size:17px">Building the record</h3><p class="note" style="margin:6px 0 0">Fair Line grades every bet it recommends against the closing price just before the game starts. ${n} graded so far. The full record shows up here after 10.</p></div>`; return; }
+  const asc = R.slice().sort((x, y) => Date.parse(x.commence_time) - Date.parse(y.commence_time));
+  let c = 0; const pts = asc.map(r => (c += Number(r.clv) * 100));
+  const W = 340, H = 130, mx = Math.max(...pts, 1), mn = Math.min(...pts, 0), X = i => 6 + i / Math.max(1, pts.length - 1) * (W - 12), Y = v => 8 + (1 - (v - mn) / (mx - mn || 1)) * (H - 16);
+  const line = pts.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
+  const grp = (key, order) => { const keys = order || [...new Set(R.map(r => r[key]))].sort(); return keys.map(k => { const x = R.filter(r => r[key] === k); return x.length ? { k, n: x.length, b: x.filter(r => r.beat).length, a: x.reduce((s, r) => s + Number(r.clv), 0) / x.length } : null; }).filter(Boolean); };
+  const tbl = (rows, h1) => `<table class="bd"><thead><tr><th>${h1}</th><th>Bets</th><th>Beat close</th><th>Avg edge</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.k)}</td><td class="num">${x.n}</td><td class="num">${pc(x.b / x.n)}</td><td class="num ${x.a >= 0 ? 'pos' : 'neg'}">${fP(x.a, 2)}</td></tr>`).join('')}</tbody></table>`;
+  const recent = R.slice().sort((x, y) => Date.parse(y.commence_time) - Date.parse(x.commence_time)).slice(0, 15);
+  $('#recBody').innerHTML = `${sample ? '<div class="gcard" style="margin:0 0 12px">Sample data. Your real record fills in as games finish.</div>' : ''}
+    <div class="card pad"><div class="cvr"><div><b>${pc(beat / n)}</b><span>Beat the closing price</span></div><div><b class="${avg >= 0 ? 'pos' : 'neg'}">${fP(avg, 2)}</b><span>Average edge kept</span></div><div><b>${n}</b><span>Bets graded</span></div></div>
+      <p class="note" style="margin:14px 0 4px">Total edge kept over time (percentage points)</p>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Cumulative closing line value"><line x1="6" x2="${W - 6}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 4"/><path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg></div>
+    <details class="acc" open><summary><span>By grade</span></summary><div class="accb">${tbl(grp('grade', ['A', 'B', 'C']), 'Grade')}</div></details>
+    <details class="acc"><summary><span>By sport</span></summary><div class="accb">${tbl(grp('sport_title'), 'Sport')}</div></details>
+    <details class="acc"><summary><span>Recent bets</span><small>Last ${recent.length}</small></summary><div class="accb">${recent.map(r => `<div class="li"><span>${esc(r.label)}<small>${esc(r.game || '')} · ${esc(E.bookName(r.book))} ${E.fAm(Number(r.price))}</small></span><b class="${r.beat ? 'pos' : 'neg'}">${fP(Number(r.clv), 1)}</b></div>`).join('')}</div></details>
+    <details class="acc"><summary><span>How we grade</span></summary><div class="accb"><p class="note" style="margin:12px 16px">When Fair Line recommends a bet, it records the price. Just before the game starts it records the fair closing price (the sharpest estimate of the true chance). If you got a better price than that close, the bet "beat the close", and the gap is the edge kept. Beating the close over many bets is the strongest early sign of real value. It is not a win-loss record: any single bet can still lose.</p></div></details>`;
+}
+
+/* ---------- freshness stamp and alert prompt ---------- */
+function freshInfo() {
+  if (DEMO) return { sample: true };
+  let t = 0; for (const e of ST.events.values()) { const x = Date.parse(e.updated_at); if (x > t) t = x; }
+  const books = new Set(ST.quotes.map(q => q.book)).size;
+  return t ? { t, books } : null;
+}
+function agoMs(t) { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+function renderFresh() {
+  const f = freshInfo(), els = ['#fresh1', '#fresh2'].map(s => $(s)).filter(Boolean);
+  for (const el of els) {
+    if (!f) { el.innerHTML = ''; continue; }
+    if (f.sample) { el.innerHTML = '<span class="fd old"></span>Sample data'; continue; }
+    const old = Date.now() - f.t > 3 * 36e5;
+    el.innerHTML = `<span class="fd${old ? ' old' : ''}"></span>Updated ${agoMs(f.t)}${f.books ? ' · ' + f.books + ' books' : ''}`;
+  }
+}
+setInterval(renderFresh, 30000);
+function renderAlertAsk() {
+  const el = $('#alertAsk'); if (!el) return;
+  if (DEMO || PUSH !== 'off' || !ST.app.vapid_public || ls.get('fl-pushask', 0)) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="alask"><span><b>Get alerted to new bets</b><small>A pop-up the moment a top-graded bet shows up</small></span><button class="btn sm a" type="button" data-push="on">Turn on</button><button class="x" type="button" data-pushno="1" aria-label="Dismiss">×</button></div>';
+}
 function renderBadge() {
   const ids = ST.picks.map(p => p.id);
   if (SEEN0 === undefined) { const s = ls.get('fl-seen', null); SEEN0 = s === null ? null : new Set(s); }
@@ -1149,7 +1214,7 @@ function renderLearn() {
   L.drawSim($('#simSvg'), s, SIM.n);
   $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
 }
-function renderAll() { renderRecap(); renderState(); renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderBankroll(); renderTools(); renderLearn(); renderSetup(); }
+function renderAll() { renderRecLink(); renderAlertAsk(); renderFresh(); renderRecap(); renderState(); renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderBankroll(); renderTools(); renderLearn(); renderSetup(); }
 
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,input[type=checkbox]'); if (!t) return;
@@ -1158,7 +1223,8 @@ document.addEventListener('click', async ev => {
   else if (d.share) { const p = ST.picks.find(x => x.id === d.share); if (p) { const tx = I.shareText(p); try { await navigator.clipboard.writeText(tx); t.textContent = 'Copied'; } catch (_) { t.textContent = 'Copy failed'; } } }
   else if (d.simrun) renderLearn();
   else if (d.star) toggleStar(d.star);
-  else if (d.push) pushToggle(d.push === 'on');
+  else if (d.pushno) { ls.set('fl-pushask', 1); renderAlertAsk(); }
+  else if (d.push) pushToggle(d.push === 'on').then(renderAlertAsk);
   else if (d.alertset) { const c = X.convert($('#alP').value); alertSet(c ? c.dec : 0); }
   else if (d.alertdel) { try { await q(sb.from('price_alerts').delete().eq('id', d.alertdel)); ST.alerts = (ST.alerts || []).filter(x => x.id !== d.alertdel); renderAlerts(); } catch (_) { toast('Could not remove that alert'); } }
   else if (d.game) location.hash = '#game/' + encodeURIComponent(d.game);
