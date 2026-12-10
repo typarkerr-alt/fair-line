@@ -895,9 +895,18 @@ function ckList() {
   const q = (UI.ckQ || '').trim().toLowerCase(), box = $('#ckList');
   ckBuild();
   const hit = [];
-  CK.forEach((c, k) => { if (!q || (c.g.event.away + ' ' + c.g.event.home + ' ' + c.g.labels[c.i]).toLowerCase().includes(q)) hit.push(k); });
+  const wp = (s, t) => s.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(t));
+  const toks = q.split(/\s+/).filter(Boolean);
+  CK.forEach((c, k) => {
+    if (!toks.length) { hit.push([k, 0]); return; }
+    const lab = c.g.labels[c.i], shown = shortGame(c.g.event.away + ' at ' + c.g.event.home), full = c.g.event.away + ' ' + c.g.event.home;
+    let rank = 0;
+    for (const t of toks) { const r = wp(lab, t) ? 0 : wp(shown, t) ? 1 : wp(full, t) ? 2 : 9; if (r === 9) { rank = 9; break; } rank = Math.max(rank, r); }
+    if (rank < 9) hit.push([k, rank]);
+  });
+  hit.sort((x, y) => x[1] - y[1] || x[0] - y[0]);
   box.hidden = false;
-  box.innerHTML = hit.length ? hit.slice(0, 40).map(k => { const c = CK[k]; return `<button type="button" data-ckpick="${k}"><b>${esc(c.g.labels[c.i])}</b><span>${esc(shortGame(c.g.event.away + ' at ' + c.g.event.home))} · ${esc(when(c.g.event.commence_time))}</span></button>`; }).join('') + (hit.length > 40 ? `<p class="note" style="padding:8px 14px;margin:0">${hit.length - 40} more. Keep typing to narrow it down.</p>` : '') : '<p class="note" style="padding:12px 14px;margin:0">No upcoming bets match that.</p>';
+  box.innerHTML = hit.length ? hit.slice(0, 40).map(([k]) => { const c = CK[k]; return `<button type="button" data-ckpick="${k}"><b>${esc(c.g.labels[c.i])}</b><span>${esc(shortGame(c.g.event.away + ' at ' + c.g.event.home))} · ${esc(when(c.g.event.commence_time))}</span></button>`; }).join('') + (hit.length > 40 ? `<p class="note" style="padding:8px 14px;margin:0">${hit.length - 40} more. Keep typing to narrow it down.</p>` : '') : '<p class="note" style="padding:12px 14px;margin:0">No upcoming bets match that.</p>';
 }
 function renderCheck() {
   const cfg = ckBuild();
