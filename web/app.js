@@ -525,6 +525,7 @@ function renderPicks() {
   renderGuard();
   const brk = onBreak(), scan = UI.type === 'mid' || UI.type === 'low';
   for (const id of ['#swipe', '#top', '#arbs', '#pHead', '#plist']) $(id).hidden = scan || brk;
+  if (scan || brk) $('#pMore').hidden = true;
   $('#scan').hidden = !scan || brk;
   if (!sportsInData().includes(UI.sport)) UI.sport = 'All';
   $('#pSport').innerHTML = sportOpts();
@@ -546,7 +547,7 @@ function renderPicks() {
     <p class="meta">${oldPill(T.event_id)}${injPill(T)}${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
     <div class="tkn"><div><b class="a">${fP(T.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(T.fair_p, 1)}</b><span>Real win chance</span></div><div><b class="cfd"><i class="ring" style="--p:${Math.round(T.conf * 100)}"></i>${pc(T.conf)}</b><span>Confidence</span></div><div><b>${usd(T.stake)}</b><span>Suggested bet</span></div></div>
     <div class="tka"><a class="btn a"${href(T.link)}>Bet ${usd(T.stake)} at ${esc(E.bookName(T.book))} ${ext}</a><button class="btn g" type="button" data-log="0">Log</button></div>
-    <p class="why">${esc(whyText(T))}</p></div><div class="card pad evcard"><h3>Why this is a good bet</h3>${evBlock(T)}</div>`
+    </div><details class="card evcard"><summary>Why this is a good bet</summary><p class="why2">${esc(whyText(T))}</p>${evBlock(T)}</details>`
     : `<div class="card pad empt" style="margin-top:14px;text-align:center"><i class="eic">✓</i><h3 style="font-size:18px">No bet clears the bar</h3><p class="note" style="margin:6px auto 0;max-width:46ch">Most lines are fair most of the time. ${DEMO && !ST.local ? '' : "You'll get an alert the moment one shows up."}</p></div>`;
   const arbs = ST.arbs.filter(inSport);
   $('#arbs').innerHTML = arbs.map(a => {
@@ -558,7 +559,10 @@ function renderPicks() {
   }).join('');
   $('#pHead').textContent = PL.length > 1 ? 'More winners' : '';
   $('#plist').hidden = PL.length < 2;
-  $('#plist').innerHTML = PL.slice(1, 80).map((p, j) => {
+  const rest = PL.slice(1), cap = UI.all ? 80 : 4;
+  $('#pMore').hidden = rest.length <= 4 || !!(scan || brk);
+  $('#pMore').textContent = UI.all ? 'Show fewer' : `Show ${rest.length - 4} more`;
+  $('#plist').innerHTML = rest.slice(0, cap).map((p, j) => {
     const i = j + 1, open = UI.open.has(p.id);
     return `<div class="row"><div class="rm"><span class="gp ${p.grade}" aria-label="Grade ${p.grade}">${p.grade}</span>
       <button class="rx" type="button" data-open="${esc(p.id)}" aria-expanded="${open}"><b>${teamOf(p)}${esc(p.label)}</b><small>${newPill(p)}${oldPill(p.event_id)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale</span> ' : ''}${isLive(p.commence_time) ? '<span class="pill live">Live</span> ' : ''}<span class="ev">${fP(p.ev)}</span> · ${esc(shortGame(p.game))} · ${isLive(p.commence_time) ? 'now' : when(p.commence_time)}</small></button>
@@ -1138,6 +1142,7 @@ document.addEventListener('click', async ev => {
   else if (d.game) location.hash = '#game/' + encodeURIComponent(d.game);
   else if (d.recimg) recordImage();
   else if (d.recap) { if (RECAP) RECAP.closed = true; renderRecap(); }
+  else if (d.pmore !== undefined) { UI.all = !UI.all; renderPicks(); }
   else if (d.deckgo !== undefined) deckGo();
   else if (d.deck) { d.deck === 'close' ? deckClose() : d.deck === 'saved' ? (deckClose(), UI.sport = SAVED, renderAll()) : deckAct(d.deck); }
   else if (d.spk) { const r = t.closest('.spkt').nextElementSibling; r.scrollBy({ left: +d.spk * (r.firstElementChild.offsetWidth + 10), behavior: 'smooth' }); }
@@ -1309,3 +1314,5 @@ $('#toTop').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth
 })();
 
 addEventListener('appinstalled', () => track('install'));
+
+;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();

@@ -143,3 +143,43 @@ label.f input,label.f select,label.f textarea{min-height:48px}
 @keyframes popIn{0%{transform:scale(.85)}60%{transform:scale(1.04)}100%{transform:none}}
 .edge-hint{position:fixed;left:0;top:0;bottom:0;width:26px;z-index:60}
 @media (prefers-reduced-motion:reduce){.pop{animation:none}}
+
+/* ---- calmer first page ---- */
+.acts{display:flex;gap:10px;margin-top:14px}.acts .btn{flex:1}
+.shead{display:flex;align-items:baseline;justify-content:space-between;margin-top:22px}
+.shead .sec{margin:0}
+.lnk{border:0;background:none;color:var(--acci);font:600 15px inherit;padding:8px 2px;cursor:pointer}
+#pCtl{display:none;margin-top:8px}
+#pCtl.open{display:flex;animation:flIn .25s both}
+#pCtl .sg{margin-bottom:8px}
+#plist{margin-top:10px}
+.more{width:100%;margin-top:12px}
+#swipe{display:none!important}
+#v-picks .more-d{margin-top:16px}
+#v-picks .more-d>*{margin-top:10px}
+#v-picks #glance .card{box-shadow:none;border:1px solid var(--line)}
+details.evcard{margin-top:12px;padding:0}
+details.evcard>summary{padding:16px 18px;font-weight:650;font-size:16px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.evcard>summary::-webkit-details-marker{display:none}
+details.evcard>summary::after{content:"";width:9px;height:9px;border-right:2.5px solid var(--mute);border-bottom:2.5px solid var(--mute);transform:rotate(45deg);transition:transform .25s;margin-right:4px}
+details.evcard[open]>summary::after{transform:rotate(-135deg)}
+details.evcard>*:not(summary){margin-left:18px;margin-right:18px}
+details.evcard>*:last-child{margin-bottom:18px}
+.why2{color:var(--mute);margin-top:0;font-size:15px;line-height:1.5}
+#stateAsk .card{padding:14px 16px;margin-top:14px}
+#stateAsk .card p{font-size:13.5px}
+
+/* first-page order: pick, actions, why, winners, then extras */
+#v-picks>.wrap{display:flex;flex-direction:column}
+#v-picks>.wrap>*{order:5}
+#v-picks #top{display:contents}
+#v-picks>.wrap>.ph{order:0}
+#v-picks #guard,#v-picks #stateNote{order:1}
+#v-picks #top .tk,#v-picks #top .empt,#v-picks #top .gcard,#v-picks #top .skl{order:2}
+#v-picks .acts{order:3}
+#v-picks #top details.evcard{order:4}
+#v-picks #recap{order:4}
+#v-picks #pMore{order:6}
+#v-picks #stateAsk{order:7}
+#v-picks #arbs,#v-picks #scan{order:8}
+#v-picks #moreInfo{order:9}

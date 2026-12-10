@@ -220,21 +220,25 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <section class="view" id="v-picks">
   <div class="wrap">
     <div class="ph"><h1>Best bets</h1><p id="pSub"></p></div>
-    <div style="display:flex;gap:8px;margin-top:4px"><button class="btn a" type="button" data-deckgo="1" style="flex:1">Swipe through picks</button><button class="btn g" type="button" data-ckgo="1" style="flex:1">Check a bet</button></div>
-    <div id="install"></div>
     <div id="guard"></div>
-    <div id="glance"></div>
-    <div class="ctl"><div class="sg" id="pType" role="group" aria-label="Bet type"></div><select class="sel" id="pSport" aria-label="Sport"></select><select class="sel" id="pSort" aria-label="Sort"></select></div>
-    <div id="recap"></div><div id="stateNote"></div><div id="stateAsk"></div>
-    <div id="swipe"></div>
+    <div id="stateNote"></div>
     <div id="top"><div class="skl" style="height:260px;margin-top:14px"></div></div>
+    <div class="acts"><button class="btn a" type="button" data-deckgo="1">Swipe through picks</button><button class="btn g" type="button" data-ckgo="1">Check a bet</button></div>
+    <div id="recap"></div>
     <div id="scan"></div>
-    <details class="card lesson" id="howto" style="margin-top:12px"><summary>How to read a pick</summary>
-      <p><b>Edge</b> is how much better the price is than it should be, as a share of your stake. +3% means about $3 profit per $100 over many bets.<br><b>Real win chance</b> is the odds after removing the sportsbook’s margin and blending the sharpest books.<br><b>Confidence</b> is how sure we are that the edge is real, based on how closely the books agree.<br><b>Suggested bet</b> is a small, safe share of your bankroll sized with the Kelly formula. <b>Grades</b> A, B and C rank edge and confidence together.</p></details>
     <div id="arbs"></div>
-    <h2 class="sec" id="pHead"></h2>
+    <div class="shead"><h2 class="sec" id="pHead"></h2><button class="lnk" type="button" id="fTog" aria-expanded="false">Filters</button></div>
+    <div class="ctl" id="pCtl"><div class="sg" id="pType" role="group" aria-label="Bet type"></div><select class="sel" id="pSport" aria-label="Sport"></select><select class="sel" id="pSort" aria-label="Sort"></select></div>
     <div class="card list" id="plist"></div>
-    <p class="note" id="pNote"></p>
+    <button class="btn g more" type="button" id="pMore" data-pmore="1" hidden></button>
+    <div id="stateAsk"></div>
+    <div id="swipe"></div>
+    <details class="card lesson more-d" id="moreInfo" style="margin-top:14px"><summary>Today at a glance and guides</summary>
+      <div id="glance"></div><div id="install"></div>
+      <details class="card lesson" id="howto" style="margin-top:12px"><summary>How to read a pick</summary>
+      <p><b>Edge</b> is how much better the price is than it should be, as a share of your stake. +3% means about $3 profit per $100 over many bets.<br><b>Real win chance</b> is the odds after removing the sportsbook’s margin and blending the sharpest books.<br><b>Confidence</b> is how sure we are that the edge is real, based on how closely the books agree.<br><b>Suggested bet</b> is a small, safe share of your bankroll sized with the Kelly formula. <b>Grades</b> A, B and C rank edge and confidence together.</p></details>
+      <p class="note" id="pNote"></p>
+    </details>
   </div>
 </section>
 
