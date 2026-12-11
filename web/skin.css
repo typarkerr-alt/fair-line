@@ -236,3 +236,17 @@ a.back{display:inline-block;color:var(--acci);font-weight:600;text-decoration:no
 #v-record .li small{display:block;color:var(--mute);font-size:12.5px}
 #v-picks #recLink{order:4}#v-picks #alertAsk{order:4}
 #v-record table.bd th,#v-record table.bd td{padding:11px 16px}
+
+/* ---- swipeable top picks ---- */
+.car{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:14px -16px 0;padding:0 16px 4px;scroll-padding:0 16px;-webkit-overflow-scrolling:touch;scrollbar-width:none;align-items:flex-start;overscroll-behavior-x:contain}
+.car::-webkit-scrollbar{display:none}
+.car .cs{flex:0 0 88%;scroll-snap-align:start;min-width:0}
+.car.one .cs{flex-basis:100%}
+.car .tk{margin:0}
+.car .cs details.evcard{margin-top:10px}
+.cn{font-style:normal;margin-left:8px;opacity:.6;font-weight:500;font-size:12.5px}
+.dots{display:flex;justify-content:center;gap:6px;margin:12px 0 2px}
+.dots i{width:6px;height:6px;border-radius:3px;background:var(--line);transition:width .25s,background .25s}
+.dots i.on{width:18px;background:var(--acc)}
+#v-picks #top .car,#v-picks #top .dots{order:2}
+.car .tk h2{font-size:clamp(24px,7vw,30px);line-height:1.1}

@@ -542,13 +542,17 @@ function renderPicks() {
   $('#pSub').textContent = PL.length ? `${PL.length} bet${PL.length === 1 ? '' : 's'} beat the fair line${nA ? `, ${nA} rated A` : ''}` : 'Nothing beats the fair line right now';
   renderSwipe();
   const T = PL[0];
-  $('#top').innerHTML = T ? `<div class="tk"><div class="tkh"><span>Top pick</span><span>${starBtn(T.event_id)} <span class="gp ${T.grade}" aria-label="Grade ${T.grade}">${T.grade}</span></span></div>
-    <h2>${esc(T.label)} <span class="num">${E.fAm(T.price)}</span></h2>
-    <p class="meta">${oldPill(T.event_id)}${injPill(T)}${T.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(T.game)} · ${isLive(T.commence_time) ? 'Live now' : when(T.commence_time)}</p>
-    <div class="tkn"><div><b class="a">${fP(T.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(T.fair_p, 1)}</b><span>Real win chance</span></div><div><b class="cfd"><i class="ring" style="--p:${Math.round(T.conf * 100)}"></i>${pc(T.conf)}</b><span>Confidence</span></div><div><b>${usd(T.stake)}</b><span>Suggested bet</span></div></div>
-    <div class="tka"><a class="btn a"${href(T.link)}>Bet ${usd(T.stake)} at ${esc(E.bookName(T.book))} ${ext}</a><button class="btn g" type="button" data-log="0">Log</button></div>
-    </div><details class="card evcard"><summary>Why this is a good bet</summary><p class="why2">${esc(whyText(T))}</p>${evBlock(T)}</details>`
+  const CN = Math.min(PL.length, 10);
+  const slide = (p, i) => `<div class="cs"><div class="tk"><div class="tkh"><span>${i === 0 ? 'Top pick' : 'Pick ' + (i + 1)}<em class="cn">${i + 1} of ${CN}</em></span><span>${starBtn(p.event_id)} <span class="gp ${p.grade}" aria-label="Grade ${p.grade}">${p.grade}</span></span></div>
+    <h2>${teamOf(p)}${esc(p.label)} <span class="num">${E.fAm(p.price)}</span></h2>
+    <p class="meta">${newPill(p)}${oldPill(p.event_id)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(p.game)} · ${isLive(p.commence_time) ? 'Live now' : when(p.commence_time)}</p>
+    <div class="tkn"><div><b class="a">${fP(p.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(p.fair_p, 1)}</b><span>Real win chance</span></div><div><b class="cfd"><i class="ring" style="--p:${Math.round(p.conf * 100)}"></i>${pc(p.conf)}</b><span>Confidence</span></div><div><b>${usd(p.stake)}</b><span>Suggested bet</span></div></div>
+    <div class="tka"><a class="btn a"${href(p.link)}>Bet ${usd(p.stake)} at ${esc(E.bookName(p.book))} ${ext}</a><button class="btn g" type="button" data-log="${i}">Log</button></div>
+    </div><details class="card evcard"><summary>Why this is a good bet</summary><p class="why2">${esc(whyText(p))}</p>${evBlock(p)}</details></div>`;
+  $('#top').innerHTML = T ? `<div class="car${CN === 1 ? ' one' : ''}" id="car">${PL.slice(0, CN).map(slide).join('')}</div>${CN > 1 ? `<div class="dots" id="dots">${PL.slice(0, CN).map((_, k) => `<i${k === 0 ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}`
     : `<div class="card pad empt" style="margin-top:14px;text-align:center"><i class="eic">✓</i><h3 style="font-size:18px">No bet clears the bar</h3><p class="note" style="margin:6px auto 0;max-width:46ch">Most lines are fair most of the time. ${DEMO && !ST.local ? '' : "You'll get an alert the moment one shows up."}</p></div>`;
+  const car = $('#car');
+  if (car && CN > 1) car.addEventListener('scroll', () => { cancelAnimationFrame(car._r); car._r = requestAnimationFrame(() => { const s = car.firstElementChild, k = Math.max(0, Math.min(CN - 1, Math.round(car.scrollLeft / (s.offsetWidth + 12)))); document.querySelectorAll('#dots i').forEach((d, x) => d.classList.toggle('on', x === k)); }); }, { passive: true });
   const arbs = ST.arbs.filter(inSport);
   $('#arbs').innerHTML = arbs.map(a => {
     const tot = Math.max(50, Math.round(ST.cfg.bankroll * 0.1));
