@@ -259,3 +259,19 @@ details.acc .ab{padding:12px 14px 14px}
 .abr:last-child{border-bottom:0}
 .abr .o1{flex:1;min-width:0}.abr .o1 b{display:block;font-size:15.5px}.abr .o1 span{font-size:12.5px;color:var(--mute)}
 .abr .evc{min-width:52px;text-align:right;font-weight:650;font-size:14px}
+
+/* ---- parlay page ---- */
+#v-parlay .ph p{display:block}
+#pgSlip .sh{display:flex;align-items:center;gap:10px;margin-bottom:8px}#pgSlip .sh b{font-size:17px}#pgSlip .sh .mute{flex:1}
+.pll{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pll .x{background:var(--bg2);border:0;border-radius:50%;width:30px;height:30px;font-size:18px;color:var(--mute);cursor:pointer}
+#pgSugg{margin:6px -16px 0}
+#pgSugg .cs.sg1{flex:0 0 80%}
+#pgSugg .card{margin:0}
+.sl{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14.5px}
+#pgNext .abr .o1 span{display:block}
+#pgNext .abr{background:var(--card);border-radius:16px;padding:12px 14px;margin-top:8px;border:0}
+#pgList .abr .pb{min-width:62px}
+#v-parlay .abr .btn.sm{min-width:62px}
+#plBadge{display:block}
+.tabs a{min-width:0}

@@ -374,6 +374,26 @@ details.add summary::-webkit-details-marker{display:none}
 .tool{margin-top:12px}
 </style>
 <section class="view" id="v-game" hidden><div class="wrap" id="gameBody"></div></section>
+<section class="view" id="v-parlay" hidden>
+  <div class="wrap">
+    <div class="ph"><h1>Parlay builder</h1><p>Stack as many legs as you want. We show the real odds, your chance to hit, and which legs help.</p></div>
+    <div class="card pad" id="pgSlip">
+      <div class="sh"><b>Your parlay</b><span class="mute" id="pgCount"></span><button class="lnk" type="button" data-pgclear="1" id="pgClear" hidden>Clear</button></div>
+      <div id="pgLegs"></div>
+      <div class="pair" id="pgCtl"><label class="f">Build it at<select id="pgBook"></select></label><label class="f">Stake ($)<input id="pgStake" inputmode="decimal" value="10"></label></div>
+      <div id="pgRes"></div>
+    </div>
+    <div id="pgNextBox" hidden><h2 class="sec">Best legs to add next</h2><div id="pgNext"></div></div>
+    <h2 class="sec">Build me a parlay</h2>
+    <div class="car sugg" id="pgSugg"></div>
+    <h2 class="sec">Add legs</h2>
+    <input id="pgQ" type="search" class="sel" placeholder="Search a team or player" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="ctl" style="padding:8px 0 0"><div class="sg" id="pgT" role="group" aria-label="Bet type"></div></div>
+    <div id="pgList"></div>
+    <button class="btn g more" type="button" data-pgmore="1" id="pgMore" hidden>Show more</button>
+  </div>
+</section>
+
 <section class="view" id="v-record" hidden>
   <div class="wrap">
     <div class="ph"><a class="back" href="#picks">‹ Best bets</a><h1>Track record</h1></div>
@@ -405,8 +425,8 @@ details.add summary::-webkit-details-marker{display:none}
 
 <section class="view" id="v-tools" hidden>
   <div class="wrap">
-    <div class="ph"><h1>Tools</h1><p>Check a bet, size it, convert a free bet, or price a parlay.</p></div>
-    <div class="ctl"><div class="sg" id="toolSeg" role="group" aria-label="Tool"><button type="button" data-tool="ck" aria-pressed="true">Check a bet</button><button type="button" data-tool="fb" aria-pressed="false">Free bet</button><button type="button" data-tool="sz" aria-pressed="false">Bet sizer</button><button type="button" data-tool="bo" aria-pressed="false">Boost</button><button type="button" data-tool="pl" aria-pressed="false">Parlay</button><button type="button" data-tool="cv" aria-pressed="false">Convert</button></div></div>
+    <div class="ph"><h1>Tools</h1><p>Check a bet, size it, or convert a free bet.</p></div>
+    <div class="ctl"><div class="sg" id="toolSeg" role="group" aria-label="Tool"><button type="button" data-tool="ck" aria-pressed="true">Check a bet</button><button type="button" data-tool="fb" aria-pressed="false">Free bet</button><button type="button" data-tool="sz" aria-pressed="false">Bet sizer</button><button type="button" data-tool="bo" aria-pressed="false">Boost</button><button type="button" data-tool="cv" aria-pressed="false">Convert</button></div></div>
     <div class="card pad tool flds" id="tool-ck">
       <p class="note" style="margin:0 0 4px">Looking at a bet in your sportsbook app? Pick it here, enter the price you see, and we will tell you if it is worth taking.</p>
       <div id="ckBox"><label class="f">The bet<input id="ckQ" type="search" placeholder="Search a team or player" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div id="ckList" class="cklist" hidden></div><select id="ckSel" hidden></select>
@@ -422,14 +442,6 @@ details.add summary::-webkit-details-marker{display:none}
       <label class="f">Your price<input id="zP" inputmode="numeric" value="+110"></label>
       <div class="pair"><label class="f">Sharp line, this side<input id="zA" inputmode="numeric" value="-105"></label><label class="f">Sharp line, other side<input id="zB" inputmode="numeric" value="-115"></label></div>
       <div id="zRes"></div>
-    </div>
-    <div class="card pad tool flds" id="tool-pl" hidden>
-      <p class="note" style="margin:0 0 4px">Add legs from tonight’s board. We multiply each leg’s real win chance to show the parlay’s true edge. Parlays stack the book’s margin, so most are bad bets.</p>
-      <label class="f">Add a leg<select id="plAdd"></select></label>
-      <div id="plLegs"></div>
-      <div class="pair"><label class="f">Build it at<select id="plBook"></select></label><label class="f">Stake ($)<input id="plStake" inputmode="decimal" value="10"></label></div>
-      <label class="f">Their parlay price, if you have it (optional)<input id="plPrice" inputmode="text" placeholder="+600"></label>
-      <div id="plRes"></div>
     </div>
     <div class="card pad tool flds" id="tool-cv" hidden>
       <label class="f">Odds or chance<input id="cvIn" inputmode="text" value="+150" placeholder="+150, -120, 2.5 or 40%"></label>
@@ -511,6 +523,7 @@ details.add summary::-webkit-details-marker{display:none}
     <div class="card grp">
       <div class="li"><span>Send feedback<small>Tell us what to fix or add</small></span><button class="btn sm g" type="button" id="fbOpen">Report</button></div>
       <div class="li" id="fbBox" hidden style="display:none;flex-direction:column;align-items:stretch;gap:8px"><textarea id="fbMsg" rows="4" maxlength="2000" placeholder="What went wrong, or what should we add?" style="width:100%;border-radius:12px;border:1px solid var(--line,#ddd);padding:10px;font:inherit;background:var(--bg2);color:var(--ink)"></textarea><input id="fbContact" type="text" maxlength="200" placeholder="Email (optional, if you want a reply)" style="border-radius:12px;border:1px solid var(--line,#ddd);padding:10px;font:inherit;background:var(--bg2);color:var(--ink)"><div style="display:flex;gap:8px;align-items:center"><button class="btn sm" type="button" id="fbSend">Send</button><a class="note" href="mailto:ty.parkerr@gmail.com?subject=Fair%20Line%20feedback" style="color:var(--acci)">or email us</a><span class="note" id="fbOk" role="status"></span></div></div>
+      <div class="li"><span>Lessons and glossary<small>Learn how it works</small></span><a class="btn sm g" href="#learn">Open</a></div>
       <div class="li"><span>App version<small id="verTxt"></small></span><button class="btn sm g" type="button" id="updBtn">Get latest</button></div>
       <div class="li"><span>Welcome tour<small>How Fair Line works, in 3 cards</small></span><button class="btn sm g" type="button" data-tour="1">Replay</button></div>
       <div class="li"><span>Legal</span><span><a href="terms.html" style="color:var(--acci)">Terms</a> · <a href="privacy.html" style="color:var(--acci)">Privacy</a> · <a href="terms.html#responsible" style="color:var(--acci)">Bet responsibly</a></span></div>
@@ -536,7 +549,7 @@ details.add summary::-webkit-details-marker{display:none}
   <a href="#picks" id="t-picks"><b class="bdg" id="newBadge" hidden></b><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Picks</a>
   <a href="#board" id="t-board"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/></svg>Odds</a>
   <a href="#bets" id="t-bets"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>My bets</a>
-  <a href="#learn" id="t-learn"><svg viewBox="0 0 24 24"><path d="M4 6.5c3-1.5 6-1.5 8 0 2-1.5 5-1.5 8 0V19c-3-1.5-6-1.5-8 0-2-1.5-5-1.5-8 0z"/><path d="M12 6.5V19"/></svg>Learn</a>
+  <a href="#parlay" id="t-parlay"><b class="bdg" id="plBadge" hidden></b><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>Parlay</a>
   <a href="#tools" id="t-tools"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8.5 7.5h7M8.5 12h1M14.5 12h1M8.5 16h1M14.5 16h1"/></svg>Tools</a>
 </div></nav>
 <div id="splash" aria-hidden="true"><svg width="76" height="76" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0b0c"/><path d="M96 286h320" stroke="#fff" stroke-opacity=".5" stroke-width="26" stroke-dasharray="40 44" stroke-linecap="round"/><path d="M100 388l100-80 74 50 128-158" stroke="#00c076" stroke-width="46" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="410" cy="186" r="40" fill="#00c076"/></svg><b>Fair Line</b></div>

@@ -547,7 +547,7 @@ function renderPicks() {
     <h2>${teamOf(p)}${esc(p.label)} <span class="num">${E.fAm(p.price)}</span></h2>
     <p class="meta">${newPill(p)}${oldPill(p.event_id)}${injPill(p)}${p.stale ? '<span class="pill stale">Stale line</span> ' : ''}${esc(p.game)} · ${isLive(p.commence_time) ? 'Live now' : when(p.commence_time)}</p>
     <div class="tkn"><div><b class="a">${fP(p.ev)}</b><span>Edge (EV)</span></div><div><b>${pc(p.fair_p, 1)}</b><span>Real win chance</span></div><div><b class="cfd"><i class="ring" style="--p:${Math.round(p.conf * 100)}"></i>${pc(p.conf)}</b><span>Confidence</span></div><div><b>${usd(p.stake)}</b><span>Suggested bet</span></div></div>
-    <div class="tka"><a class="btn a"${href(p.link)}>Bet ${usd(p.stake)} at ${esc(E.bookName(p.book))} ${ext}</a><button class="btn g" type="button" data-log="${i}">Log</button></div>
+    <div class="tka"><a class="btn a"${href(p.link)}>Bet ${usd(p.stake)} at ${esc(E.bookName(p.book))} ${ext}</a><button class="btn g" type="button" data-log="${i}">Log</button><button class="btn g" type="button" data-pgcarry="${esc(E.fairKey(p.event_id, p.market, p.outcome))}" aria-label="Add to parlay">+ Parlay</button></div>
     </div><details class="card evcard"><summary>Why this is a good bet</summary><p class="why2">${esc(whyText(p))}</p>${evBlock(p)}</details></div>`;
   $('#top').innerHTML = T ? `<div class="car${CN === 1 ? ' one' : ''}" id="car">${PL.slice(0, CN).map(slide).join('')}</div>${CN > 1 ? `<div class="dots" id="dots">${PL.slice(0, CN).map((_, k) => `<i${k === 0 ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}`
     : `<div class="card pad empt" style="margin-top:14px;text-align:center"><i class="eic">✓</i><h3 style="font-size:18px">No bet clears the bar</h3><p class="note" style="margin:6px auto 0;max-width:46ch">Most lines are fair most of the time. ${DEMO && !ST.local ? '' : "You'll get an alert the moment one shows up."}</p></div>`;
@@ -737,7 +737,7 @@ function drawChart() {
 
 /* ---------- tools ---------- */
 function renderTools() {
-  for (const t of ['ck', 'fb', 'sz', 'bo', 'pl', 'cv']) { $('#tool-' + t).hidden = UI.tool !== t; }
+  for (const t of ['ck', 'fb', 'sz', 'bo', 'cv']) { $('#tool-' + t).hidden = UI.tool !== t; }
   for (const b of document.querySelectorAll('#toolSeg button')) b.setAttribute('aria-pressed', b.dataset.tool === UI.tool);
   const books = ST.cfg.my_books;
   if (!books.includes(UI.fbBook)) UI.fbBook = books[0] || '';
@@ -752,7 +752,7 @@ function renderTools() {
     <div class="line"><span>Cash ${usd(h, 2)} on <b>${esc(r.hedgeLabel)}</b> ${E.fAm(r.hedge.d)}</span><a class="btn sm g"${href(r.hedge.link)}>${esc(E.bookName(r.hedge.b))} ${ext}</a></div>
     <div><button class="btn sm g" type="button" data-fb="${i}">Log both bets</button></div></div>`;
   }).join('') || '<p class="empty">No two-sided markets at this book right now.</p>';
-  renderSizer(); renderBoost(); renderParlay(); renderConvert();
+  renderSizer(); renderBoost(); renderConvert();
 }
 function renderSizer() {
   const P = E.parseAm($('#zP').value), A = E.parseAm($('#zA').value), B = E.parseAm($('#zB').value);
@@ -849,7 +849,7 @@ function loadPasted(txt) {
 }
 
 /* ---------- routing and events ---------- */
-const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup', 'record'];
+const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup', 'record', 'parlay'];
 let LASTV = 'picks';
 function route() {
   const h = location.hash.slice(1), isGame = h.startsWith('game/'), v = isGame ? 'board' : VIEWS.includes(h) ? h : 'picks';
@@ -861,6 +861,7 @@ function route() {
   if (v === 'bets') requestAnimationFrame(drawChart);
   if (v === 'learn') requestAnimationFrame(renderLearn);
   if (v === 'record') renderRecord();
+  if (v === 'parlay') renderParlayPage();
   if (v !== 'setup') LASTV = v;
   if (v === 'picks' && ST.picks.length) ls.set('fl-seen', ST.picks.map(p => p.id).slice(0, 300));
   renderBadge();
@@ -1058,6 +1059,78 @@ function abOpen(i) {
   if (x >= 0) { UI.ck = x; UI.ckQ = ''; UI.ckBook = r.o.best.b; UI.ckPrice = E.fAm(r.o.best.d); }
   location.hash = '#tools'; renderCheck();
 }
+
+/* ---------- parlay page ---------- */
+let PGL = null, PGS = [];
+const pgLegs = () => PGL || (PGL = allLegs(true));
+const pgSel = () => { const by = new Map(pgLegs().map(l => [l.key, l])); UI.pl = (UI.pl || []).filter(k => by.has(k)); return UI.pl.map(k => by.get(k)); };
+const pgSave = () => { ls.set('fl-slip', UI.pl || []); const n = (UI.pl || []).length, b = $('#plBadge'); if (b) { b.hidden = !n; b.textContent = n; } };
+const pgBookKey = () => UI.plBook && UI.plBook !== 'best' ? UI.plBook : 'best';
+const pgStake = () => Math.max(0, +$('#pgStake').value || 0);
+function pgAdd(key) {
+  UI.pl = UI.pl || [];
+  if (!UI.pl.includes(key)) UI.pl.push(key); else UI.pl = UI.pl.filter(k => k !== key);
+  pgSave(); renderParlayPage();
+}
+function pgFmt(l) { return `<b>${esc(l.label)}</b> <span class="num mute">${E.fAm(l.price)} ${esc(E.bookAbbr(l.book))}</span>`; }
+function renderParlayPage() {
+  if ($('#v-parlay').hidden) return;
+  const legs = pgLegs(), sel = pgSel(), mine = ecfg().myBooks, st = pgStake();
+  const bks = [...new Set(legs.flatMap(l => Object.keys(l.prices)))].filter(b => mine.has(b)).sort((x, y) => E.bookName(x).localeCompare(E.bookName(y)));
+  if (UI.plBook && UI.plBook !== 'best' && !bks.includes(UI.plBook)) UI.plBook = 'best';
+  $('#pgBook').innerHTML = '<option value="best">Best price on each leg</option>' + bks.map(b => `<option value="${esc(b)}"${UI.plBook === b ? ' selected' : ''}>${esc(E.bookName(b))}</option>`).join('');
+  $('#pgCount').textContent = sel.length ? sel.length + ' leg' + (sel.length === 1 ? '' : 's') : '';
+  $('#pgClear').hidden = !sel.length;
+  const bk = pgBookKey(), priceOf = l => bk === 'best' ? l.price : (l.prices[bk] || 0);
+  $('#pgLegs').innerHTML = sel.length ? sel.map(l => `<div class="pll"><span>${pgFmt({ ...l, price: priceOf(l) || l.price })}<br><span class="mute" style="font-size:12px">${esc(l.game)} · ${pc(l.p, 0)} to hit</span></span><button class="x" type="button" data-pgadd="${esc(l.key)}" aria-label="Remove">×</button></div>`).join('')
+    : '<p class="note" style="margin:6px 0 10px">Nothing here yet. Tap <b>Use this parlay</b> on a suggestion, or add legs from the list below.</p>';
+  $('#pgCtl').hidden = !sel.length;
+  // result and ladder
+  if (sel.length < 2) { $('#pgRes').innerHTML = sel.length ? '<p class="note">Add one more leg to see the parlay odds.</p>' : ''; }
+  else {
+    const r = X.parlayCheck(sel, { book: bk, stake: st });
+    if (!r.ok) $('#pgRes').innerHTML = r.conflicts.length ? `<div class="gcard stop"><b>These legs cancel each other out.</b> ${esc(r.conflicts[0][0].label)} and ${esc(r.conflicts[0][1].label)} are in the same market of one game. Remove one.</div>` : `<div class="gcard"><b>${esc(E.bookName(bk))} doesn’t offer:</b> ${r.missing.map(l => esc(l.label)).join(', ')}. Choose “Best price on each leg”.</div>`;
+    else {
+      let cd = 1, cp = 1;
+      const rows = r.use.map((l, i) => { cd *= l.d; cp *= l.p; return `<tr><td>${i + 1}. ${esc(l.label)}</td><td class="num">${E.fAm(cd)}</td><td class="num">${pc(cp, 1)}</td></tr>`; }).join('');
+      $('#pgRes').innerHTML = `<div class="verdict ${r.tone}"><b>${esc(r.verdict)}</b><span>${r.ev >= 0.005 ? 'This parlay pays more than its real chance is worth.' : r.ev > -0.01 ? 'About what the bet is worth.' : `The book keeps about ${pc(-r.ev, 0)} of every dollar on this parlay.`}</span></div>
+        <div class="cvr"><div><b>${E.fAm(r.dec)}</b><span>Parlay odds</span></div><div><b>${pc(r.pFair, 1)}</b><span>Chance to hit</span></div><div><b class="${r.ev >= 0 ? 'pos' : 'neg'}">${fP(r.ev)}</b><span>Edge</span></div></div>
+        <p style="margin:10px 0 0">${usd(st)} wins <b>${usd(r.win, 2)}</b> and is worth ${usd(r.expProfit, 2)} on average. Weakest leg: <b>${esc(r.weakest.label)}</b> (${pc(r.weakest.p, 0)}).</p>
+        <details class="li" style="display:block;margin-top:8px" open><summary style="cursor:pointer;font-weight:600">How each leg changes the odds</summary><table class="bd"><thead><tr><th>Adding</th><th>Odds</th><th>Hit chance</th></tr></thead><tbody>${rows}</tbody></table></details>
+        ${sel.length > 2 ? `<details class="li" style="display:block;margin-top:6px"><summary style="cursor:pointer;font-weight:600">What if I drop a leg?</summary>${r.drop.map(d => `<div class="gr"><span>Without ${esc(d.label)}</span><span class="mute">${pc(d.p, 1)}</span><span class="num ${d.ev >= 0 ? 'pos' : ''}">${fP(d.ev)}</span></div>`).join('')}</details>` : ''}
+        ${r.sameGame ? '<div class="gcard" style="margin-top:8px"><b>Some legs are from the same game.</b> They are linked (a team that wins is likelier to cover), but we treat them as separate, so the numbers are rough. Check your book’s own price.</div>' : ''}
+        ${sel.length > 6 ? '<div class="gcard" style="margin-top:8px"><b>That is a lot of legs.</b> Every leg multiplies the book’s cut, and one miss loses it all.</div>' : ''}`;
+    }
+  }
+  // best next legs
+  const cands = legs.filter(l => !sel.includes(l) && !l.prop && !sel.some(s => s.event_id === l.event_id));
+  const next = sel.length ? cands.map(l => { const r = X.parlayCheck([...sel, l], { book: bk, stake: st }); return r.ok ? { l, r } : null; }).filter(Boolean).sort((x, y) => y.r.ev - x.r.ev).slice(0, 3) : [];
+  $('#pgNextBox').hidden = !next.length;
+  $('#pgNext').innerHTML = next.map(({ l, r }, i) => `<div class="abr"><div class="o1"><b>${esc(l.label)} <span class="num mute">${E.fAm(l.price)}</span></b><span>${esc(l.game)} · ${pc(l.p, 0)} to hit</span><span>Parlay becomes ${E.fAm(r.dec)} · ${pc(r.pFair, 1)} · edge ${fP(r.ev)}</span></div><button class="btn sm ${i === 0 ? 'a' : 'g'}" type="button" data-pgadd="${esc(l.key)}">Add</button></div>`).join('');
+  // suggestions
+  PGS = pgSuggest(legs, bk, st);
+  $('#pgSugg').innerHTML = PGS.length ? PGS.map((s, i) => `<div class="cs sg1"><div class="card pad"><b>${esc(s.name)}</b><p class="note" style="margin:2px 0 8px">${esc(s.tag)}</p>${s.legs.map(l => `<div class="sl"><span>${esc(l.label)}</span><span class="num mute">${E.fAm(l.price)}</span></div>`).join('')}<div class="cvr" style="margin-top:10px"><div><b>${E.fAm(s.r.dec)}</b><span>Odds</span></div><div><b>${pc(s.r.pFair, 0)}</b><span>Hit</span></div><div><b class="${s.r.ev >= 0 ? 'pos' : 'neg'}">${fP(s.r.ev)}</b><span>Edge</span></div></div><button class="btn a" style="width:100%;margin-top:10px" type="button" data-pguse="${i}">Use this parlay</button></div></div>`).join('') : '<div class="cs"><p class="note">Suggestions show up when there are enough games on the board.</p></div>';
+  // add list
+  const q = ($('#pgQ').value || '').trim().toLowerCase().split(/\s+/).filter(Boolean), T = UI.pgT || 'all';
+  const wp = (s, t) => s.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(t));
+  let list = legs.filter(l => (T === 'all' || (T === 'props') === l.prop) && (!q.length || q.every(t => wp(l.label + ' ' + l.full, t))));
+  list = list.map(l => ({ l, rank: q.length && q.every(t => wp(l.label, t)) ? 0 : 1 })).sort((x, y) => x.rank - y.rank || y.l.ev - x.l.ev).map(x => x.l);
+  const cap = UI.pgN || 20;
+  $('#pgT').innerHTML = seg([['all', 'All'], ['games', 'Games'], legs.some(l => l.prop) && ['props', 'Props']].filter(Boolean), T, 'pgt');
+  $('#pgList').innerHTML = list.slice(0, cap).map(l => { const on = (UI.pl || []).includes(l.key); return `<div class="abr"><div class="o1"><b>${esc(l.label)}</b><span>${esc(l.game)} · ${esc(when(l.t))} · ${pc(l.p, 0)} to hit</span></div><span class="pb${l.win ? '' : ' n'}"><b>${E.fAm(l.price)}</b><small>${esc(E.bookAbbr(l.book))}</small></span><button class="btn sm ${on ? 'g' : 'a'}" type="button" data-pgadd="${esc(l.key)}">${on ? 'Added' : 'Add'}</button></div>`; }).join('') || '<p class="empty">No bets match.</p>';
+  $('#pgMore').hidden = list.length <= cap; $('#pgMore').textContent = `Show ${Math.min(20, list.length - cap)} more`;
+}
+function pgSuggest(legs, bk, st) {
+  const pool = legs.filter(l => !l.prop), out = [];
+  const take = (arr, n) => { const used = new Set(), r = []; for (const l of arr) { if (used.has(l.event_id)) continue; used.add(l.event_id); r.push(l); if (r.length >= n) break; } return r; };
+  const defs = [
+    { name: 'Best value', tag: 'Highest edges, all different games', f: pool.slice().sort((x, y) => y.ev - x.ev), n: 3 },
+    { name: 'Safest', tag: 'Favorites most likely to hit', f: pool.filter(l => l.p >= 0.6).sort((x, y) => y.ev - x.ev), n: 3 },
+    { name: 'Longshot', tag: 'Bigger payout, closer to a coin flip', f: pool.filter(l => l.p >= 0.35 && l.p <= 0.62).sort((x, y) => y.ev - x.ev), n: 4 }
+  ];
+  for (const d of defs) { const lg = take(d.f, d.n); if (lg.length < 2) continue; const r = X.parlayCheck(lg, { book: 'best', stake: st }); if (r.ok) out.push({ name: d.name, tag: d.tag, legs: lg, r }); }
+  return out;
+}
 function renderBadge() {
   const ids = ST.picks.map(p => p.id);
   if (SEEN0 === undefined) { const s = ls.get('fl-seen', null); SEEN0 = s === null ? null : new Set(s); }
@@ -1197,43 +1270,18 @@ function renderBooks() {
 }
 
 /* ---------- parlay + converter ---------- */
-function allLegs() {
+function allLegs(props) {
   const cfg = ecfg(), out = [];
   for (const g of ST.groups) {
-    if (E.isProp(g.market) || Date.parse(g.event.commence_time) < Date.now()) continue;
+    if ((!props && E.isProp(g.market)) || Date.parse(g.event.commence_time) < Date.now()) continue;
     const a = E.analyze(g, cfg);
     a.outs.forEach(o => {
       if (!o.best) return;
       const prices = {}; for (const b of Object.keys(g.L)) if (g.L[b][o.i] > 1) prices[b] = g.L[b][o.i];
-      out.push({ key: E.fairKey(g.event.id, g.market, o.key), event_id: g.event.id, market: g.market, label: o.label, game: shortGame(g.event.away + ' at ' + g.event.home), price: o.best.d, p: o.p, book: o.best.b, prices });
+      out.push({ key: E.fairKey(g.event.id, g.market, o.key), event_id: g.event.id, market: g.market, label: o.label, game: shortGame(g.event.away + ' at ' + g.event.home), full: g.event.away + ' ' + g.event.home + ' ' + (g.desc || ''), t: g.event.commence_time, prop: E.isProp(g.market), ev: o.ev, win: o.win, price: o.best.d, p: o.p, book: o.best.b, prices });
     });
   }
   return out;
-}
-function renderParlay() {
-  const legs = allLegs(), by = new Map(legs.map(l => [l.key, l]));
-  UI.pl = (UI.pl || []).filter(k => by.has(k));
-  $('#plAdd').innerHTML = '<option value="">Choose a bet…</option>' + legs.filter(l => !UI.pl.includes(l.key)).map(l => `<option value="${esc(l.key)}">${esc(l.label)} ${E.fAm(l.price)} · ${esc(l.game)}</option>`).join('');
-  const sel = UI.pl.map(k => by.get(k)), mine = ecfg().myBooks;
-  const bks = [...new Set(legs.flatMap(l => Object.keys(l.prices)))].filter(b => mine.has(b)).sort((a, b) => E.bookName(a).localeCompare(E.bookName(b)));
-  if (UI.plBook && UI.plBook !== 'best' && !bks.includes(UI.plBook)) UI.plBook = 'best';
-  $('#plBook').innerHTML = `<option value="best">Best price on each leg</option>` + bks.map(b => `<option value="${esc(b)}"${UI.plBook === b ? ' selected' : ''}>${esc(E.bookName(b))}</option>`).join('');
-  if (UI.plBook !== 'best') $('#plBook').value = UI.plBook || 'best';
-  $('#plLegs').innerHTML = sel.map(l => `<div class="pll"><span><b>${esc(l.label)}</b> <span class="num mute">${E.fAm((UI.plBook && UI.plBook !== 'best' && l.prices[UI.plBook]) || l.price)} ${esc(E.bookAbbr(l.book))}</span><br><span class="mute" style="font-size:12px">${esc(l.game)} · real chance ${pc(l.p, 1)}</span></span><button class="btn sm g" type="button" data-pldel="${esc(l.key)}">Remove</button></div>`).join('');
-  const stake = Math.max(0, +$('#plStake').value || 0);
-  if (sel.length < 2) { $('#plRes').innerHTML = '<p class="note">Add two or more legs to see the parlay’s true chance and edge.</p>'; return; }
-  const own = X.convert($('#plPrice').value), r = X.parlayCheck(sel, { book: UI.plBook || 'best', price: own ? own.dec : null, stake });
-  if (!r.ok) {
-    $('#plRes').innerHTML = r.conflicts.length ? `<div class="gcard stop"><b>These legs cancel each other out.</b> ${esc(r.conflicts[0][0].label)} and ${esc(r.conflicts[0][1].label)} are in the same market of one game. Remove one.</div>`
-      : r.missing.length ? `<div class="gcard"><b>${esc(E.bookName(UI.plBook))} doesn’t offer:</b> ${r.missing.map(l => esc(l.label)).join(', ')}. Pick another book, or choose “Best price on each leg”.</div>` : '<p class="note">Add two or more legs.</p>';
-    return;
-  }
-  $('#plRes').innerHTML = `<div class="verdict ${r.tone}"><b>${esc(r.verdict)}</b><span>${r.ev >= 0.005 ? 'The parlay pays more than its real chance is worth.' : r.ev > -0.01 ? 'About what the bet is worth.' : `This parlay pays less than it should. The book keeps about ${pc(-r.ev, 0)} of every dollar bet.`}</span></div>
-    <div class="cvr"><div><b>${E.fAm(r.dec)}</b><span>${r.usedOwnPrice ? 'Their price' : 'Parlay odds'}</span></div><div><b>${pc(r.pFair, 1)}</b><span>Real chance</span></div><div><b>${E.fAm(r.fairDec)}</b><span>Fair price</span></div></div>
-    <p style="margin:10px 0 0">A ${usd(stake)} stake wins ${usd(r.win, 2)} and is worth ${usd(r.expProfit, 2)} on average. Weakest leg: <b>${esc(r.weakest.label)}</b> (${pc(r.weakest.p, 0)} to hit).</p>
-    ${sel.length > 2 ? `<details class="li" style="display:block;margin-top:6px"><summary style="cursor:pointer;font-weight:600">What if I drop a leg?</summary>${r.drop.map(d => `<div class="gr"><span>Without ${esc(d.label)}</span><span class="mute">${pc(d.p, 1)}</span><span class="num ${d.ev >= 0 ? 'pos' : ''}">${fP(d.ev)}</span></div>`).join('')}</details>` : ''}
-    ${r.sameGame ? '<div class="gcard" style="margin-top:8px"><b>Same-game legs are linked.</b> We treat them as independent, which is not true (a team that wins is likelier to cover). Books price these combos on purpose, so use your book’s own price in the box above.</div>' : ''}
-    <p class="note" style="margin:8px 0 0">Each leg’s chance has a small error, and the errors multiply across legs. Treat a parlay result as rough.</p>`;
 }
 function renderConvert() {
   const c = X.convert($('#cvIn').value);
@@ -1260,7 +1308,7 @@ function renderLearn() {
   L.drawSim($('#simSvg'), s, SIM.n);
   $('#simOut').innerHTML = L.simSummary(s, SIM.n, SIM.stake);
 }
-function renderAll() { renderRecLink(); renderAlertAsk(); renderFresh(); renderRecap(); renderState(); renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderBankroll(); renderTools(); renderLearn(); renderSetup(); }
+function renderAll() { PGL = null; renderParlayPage(); pgSave(); renderRecLink(); renderAlertAsk(); renderFresh(); renderRecap(); renderState(); renderOpenBets(); renderLessonCards(); renderDisplay(); renderCheck(); renderScore(); renderInstall(); renderBadge(); renderSafe(); renderSrc(); renderPicks(); renderBoard(); renderBets(); renderBankroll(); renderTools(); renderLearn(); renderSetup(); }
 
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,input[type=checkbox]'); if (!t) return;
@@ -1279,6 +1327,12 @@ document.addEventListener('click', async ev => {
   else if (d.ckpick !== undefined) { UI.ck = +d.ckpick; UI.ckBook = null; UI.ckPrice = null; UI.ckQ = ''; $('#ckList').hidden = true; $('#ckQ').blur(); renderCheck(); }
   else if (d.abt !== undefined) { UI.abT = d.abt; UI.abN = 25; renderAllBets(); }
   else if (d.abmore !== undefined) { UI.abN = (UI.abN || 25) + 25; renderAllBets(); }
+  else if (d.pgadd) pgAdd(d.pgadd);
+  else if (d.pguse !== undefined) { const s = PGS[+d.pguse]; if (s) { UI.pl = s.legs.map(l => l.key); pgSave(); renderParlayPage(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
+  else if (d.pgclear) { UI.pl = []; pgSave(); renderParlayPage(); }
+  else if (d.pgt) { UI.pgT = d.pgt; UI.pgN = 20; renderParlayPage(); }
+  else if (d.pgmore !== undefined) { UI.pgN = (UI.pgN || 20) + 20; renderParlayPage(); }
+  else if (d.pgcarry) { pgAdd(d.pgcarry); toast((UI.pl || []).includes(d.pgcarry) ? 'Added to your parlay (' + UI.pl.length + ')' : 'Removed from your parlay'); }
   else if (d.gmore !== undefined) { UI.allG = !UI.allG; renderBoard(); }
   else if (d.pmore !== undefined) { UI.all = !UI.all; renderPicks(); }
   else if (d.deckgo !== undefined) deckGo();
@@ -1294,7 +1348,6 @@ document.addEventListener('click', async ev => {
     location.hash = '#tools'; renderCheck();
   }
   else if (d.inst) { if (d.inst === 'go' && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } ls.set('fl-inst-x', Date.now() + 14 * 864e5); renderInstall(); }
-  else if (d.pldel) { UI.pl = (UI.pl || []).filter(k => k !== d.pldel); renderParlay(); }
   else if (d.brk) { if (d.brk === 'end') ls.set('fl-break', 0); else ls.set('fl-break', Date.now() + (+d.brk) * 36e5); renderAll(); toast(d.brk === 'end' ? 'Break ended' : 'Break started. Picks are hidden.'); }
   else if (d.tour) { if (d.tour === 'next') { tourStep++; renderTour(); } else if (d.tour === '1') openTour(); else closeTour(); }
   else if (t.id === 'csvBtn') downloadCSV();
@@ -1419,6 +1472,10 @@ document.addEventListener('change', e => { if (e.target.id === 'goalIn') { ls.se
 $('#allB').addEventListener('toggle', renderAllBets);
 $('#abQ').addEventListener('input', () => { UI.abN = 25; renderAllBets(); });
 $('#abList').addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('[data-abck]'); if (r) abOpen(+r.dataset.abck); });
+$('#pgQ').addEventListener('input', () => { UI.pgN = 20; renderParlayPage(); });
+$('#pgStake').addEventListener('input', renderParlayPage);
+$('#pgBook').addEventListener('change', e => { UI.plBook = e.target.value; renderParlayPage(); });
+UI.pl = ls.get('fl-slip', []);
 $('#ckQ').addEventListener('input', e => { UI.ckQ = e.target.value; ckList(); });
 $('#ckQ').addEventListener('focus', e => { UI.ckQ = ''; e.target.select(); ckList(); });
 $('#ckQ').addEventListener('blur', () => setTimeout(() => { $('#ckList').hidden = true; UI.ckQ = ''; if (CK[UI.ck]) $('#ckQ').value = ckLabel(CK[UI.ck]); }, 220));
@@ -1437,8 +1494,6 @@ for (const id of ['simEdge', 'simOdds', 'simN', 'simStake']) $('#' + id).addEven
   renderLearn();
 });
 
-$('#plAdd').addEventListener('change', e => { if (e.target.value) { UI.pl = [...(UI.pl || []), e.target.value]; renderParlay(); } });
-$('#plStake').addEventListener('input', renderParlay); $('#plPrice').addEventListener('input', renderParlay); $('#plBook').addEventListener('change', e => { UI.plBook = e.target.value; renderParlay(); });
 $('#cvIn').addEventListener('input', renderConvert);
 $('#safeCard').addEventListener('input', e => { if (e.target.id === 'limIn') { ls.set('fl-limit', Math.max(0, +e.target.value || 0)); renderGuard(); } });
 if (!ls.get('fl-onb', 0)) setTimeout(openTour, 600);
@@ -1468,5 +1523,5 @@ addEventListener('appinstalled', () => track('install'));
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
 
 /* ---- version and force-update ---- */
-const BUILD = '2026-12-10.9';
+const BUILD = '2026-12-10.10';
 (() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
