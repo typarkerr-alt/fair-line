@@ -891,7 +891,7 @@ function renderDisplay() {
 let CK = [];
 function ckBuild() {
   CK = [];
-  const cfg = ecfg(), gs = ST.groups.filter(g => !E.isProp(g.market) && Date.parse(g.event.commence_time) > Date.now()).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time) || a.market.localeCompare(b.market));
+  const cfg = ecfg(), gs = ST.groups.filter(g => (!E.isProp(g.market) || (UI.ckProp && g.event.id === UI.ckProp.e && g.market === UI.ckProp.m)) && Date.parse(g.event.commence_time) > Date.now()).sort((a, b) => Date.parse(a.event.commence_time) - Date.parse(b.event.commence_time) || a.market.localeCompare(b.market));
   for (const g of gs) g.outcomes.forEach((_, i) => CK.push({ g, i }));
   return cfg;
 }
@@ -1243,7 +1243,12 @@ document.addEventListener('click', async ev => {
   else if (d.find) { $('#bSearch').value = d.find; renderBoard(); $('#games').scrollIntoView({ behavior: 'smooth' }); }
   else if (d.lesson !== undefined) { const el = document.querySelectorAll('#lessons details')[+d.lesson]; if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
   else if (d.shimg) { const p = ST.picks.find(x => x.id === d.shimg); if (p) shareImage(p); }
-  else if (d.ckgo) { UI.tool = 'ck'; location.hash = '#tools'; }
+  else if (d.ckgo) {
+    UI.tool = 'ck';
+    const car = $('#car'), s = car && car.firstElementChild, k = s ? Math.max(0, Math.round(car.scrollLeft / (s.offsetWidth + 12))) : 0, p = PL[k];
+    if (p) { UI.ckProp = E.isProp(p.market) ? { e: p.event_id, m: p.market } : null; ckBuild(); const x = CK.findIndex(c => c.g.event.id === p.event_id && c.g.market === p.market && c.g.labels[c.i] === p.label); if (x >= 0) { UI.ck = x; UI.ckQ = ''; UI.ckBook = CK[x].g.L[p.book] ? p.book : null; UI.ckPrice = UI.ckBook ? E.fAm(p.price) : null; } }
+    location.hash = '#tools'; renderCheck();
+  }
   else if (d.inst) { if (d.inst === 'go' && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } ls.set('fl-inst-x', Date.now() + 14 * 864e5); renderInstall(); }
   else if (d.pldel) { UI.pl = (UI.pl || []).filter(k => k !== d.pldel); renderParlay(); }
   else if (d.brk) { if (d.brk === 'end') ls.set('fl-break', 0); else ls.set('fl-break', Date.now() + (+d.brk) * 36e5); renderAll(); toast(d.brk === 'end' ? 'Break ended' : 'Break started. Picks are hidden.'); }
