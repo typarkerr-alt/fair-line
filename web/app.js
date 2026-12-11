@@ -806,7 +806,7 @@ function renderSetup() {
       <label class="li"><span>Sure-profit bets</span><input type="checkbox" class="sw2" data-k="alert_arbs" data-b="1"${c.alert_arbs ? ' checked' : ''}></label>
       <label class="li"><span>Stale lines<small>Grade B or better</small></span><input type="checkbox" class="sw2" data-k="alert_stale" data-b="1"${c.alert_stale ? ' checked' : ''}></label>
       <div class="li"><span>Test it</span><button class="btn sm g" type="button" id="testAlert">Send test alert</button></div></div>`;
-    if (ST.isAdmin) html += `<h2 class="sec">Data (admin)</h2><div class="card"><div class="stats"><div><b>${p ? esc(ago(p.at)) : '—'}</b><span>Last pull</span></div><div><b>${p && p.credits_remaining != null ? Number(p.credits_remaining).toLocaleString() : '—'}</b><span>Credits left</span></div><div><b>${p ? p.events : '—'}</b><span>Games</span></div><div><b>${p ? p.picks : '—'}</b><span>Market picks</span></div></div>${p && p.note ? `<p class="note" style="margin:0 16px 12px">Note: ${esc(p.note)}</p>` : ''}<div class="btns"><button class="btn sm a" type="button" id="pullNow">Pull now</button><button class="btn sm g" type="button" id="pauseBtn">${A.paused ? 'Resume refresh' : 'Pause refresh'}</button></div></div>`;
+    if (ST.isAdmin) html += `<h2 class="sec">Data (admin)</h2><div class="card"><div class="stats"><div><b>${p ? esc(ago(p.at)) : '—'}</b><span>Last pull</span></div><div><b>${p && p.credits_remaining != null ? Number(p.credits_remaining).toLocaleString() : '—'}</b><span>Credits left</span></div><div><b>${p ? p.events : '—'}</b><span>Games</span></div><div><b>${p ? p.picks : '—'}</b><span>Market picks</span></div></div>${adminHealth(A)}${p && p.note ? `<p class="note" style="margin:0 16px 12px">Note: ${esc(p.note)}</p>` : ''}<div class="btns"><button class="btn sm a" type="button" id="pullNow">Pull now</button><button class="btn sm g" type="button" id="pauseBtn">${A.paused ? 'Resume refresh' : 'Pause refresh'}</button></div></div>`;
   }
   $('#statusCard').innerHTML = html;
   { const so = $('#soBtn'); if (so) so.hidden = !(ST.user && !DEMO); }
@@ -1030,6 +1030,14 @@ function freshInfo() {
   return t ? { t, books } : null;
 }
 function agoMs(t) { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+function adminHealth(A) {
+  const pl = (A.sport_pulled || {})._plan, got = new Set(ST.quotes.map(q => q.book)), miss = (A.books || []).filter(b => !got.has(b));
+  const R = ST.results || [], wl = R.filter(r => r.result).length, nx = typeof nextRefresh === 'function' ? nextRefresh().replace(/^Next refresh ~?/, '') : '';
+  const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  return `<div class="stats" style="padding-top:0">${cell(pl ? pl.pulls_left : '—', 'Refreshes left')}${cell(pl ? pl.per_day : '—', 'Per day')}${cell(esc(nx || '—'), 'Next refresh')}${cell(got.size, 'Books live')}${cell(wl + '/' + R.length, 'Win/loss graded')}</div>
+    ${pl && pl.exhausted ? '<p class="note" style="margin:8px 16px 0;color:var(--red)">Credits used up. Refresh resumes on the 1st.</p>' : ''}
+    ${miss.length ? `<p class="note" style="margin:8px 16px 0">Not returning prices: ${miss.map(b => esc(E.bookName(b)) + (b === 'williamhill_us' ? ' (needs the paid Odds API plan)' : '')).join(', ')}.</p>` : ''}`;
+}
 function nextRefresh() {
   const pl = ST.app && ST.app.sport_pulled && ST.app.sport_pulled._plan;
   if (DEMO || !pl || !pl.next_at) return '';
@@ -1598,7 +1606,7 @@ addEventListener('appinstalled', () => track('install'));
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
 
 /* ---- version and force-update ---- */
-const BUILD = '2026-12-10.17';
+const BUILD = '2026-12-10.18';
 (() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
 
 /* parlay summary bar appears when the slip scrolls out of view */
