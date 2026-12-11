@@ -852,6 +852,8 @@ function loadPasted(txt) {
 const VIEWS = ['picks', 'board', 'bets', 'tools', 'learn', 'setup', 'record', 'parlay'];
 let LASTV = 'picks';
 function route() {
+  const h0 = location.hash.slice(1);
+  if (h0.startsWith('parlay=')) { try { UI.pl = decodeURIComponent(h0.slice(7)).split('~').filter(Boolean).slice(0, 12); pgSave(); } catch (_) {} history.replaceState(null, '', location.pathname + '#parlay'); }
   const h = location.hash.slice(1), isGame = h.startsWith('game/'), v = isGame ? 'board' : VIEWS.includes(h) ? h : 'picks';
   track(isGame ? 'view_game' : 'view_' + v);
   $('#v-game').hidden = !isGame;
@@ -1342,7 +1344,7 @@ document.addEventListener('click', async ev => {
   else if (d.pgauto) { const lg = pgTake(pgLegs().filter(l => !l.prop).sort((x, y) => y.ev - x.ev), UI.pgAuto || 3); if (lg.length < 2) toast('Not enough games on the board yet'); else { UI.pl = lg.map(l => l.key); pgSave(); renderParlayPage(); } }
   else if (d.pgtolist) $('#pgQ').scrollIntoView({ behavior: 'smooth', block: 'center' });
   else if (d.pgtop) window.scrollTo({ top: 0, behavior: 'smooth' });
-  else if (d.pgshare) { const sel = pgSel(), r = X.parlayCheck(sel, { book: pgBookKey(), stake: pgStake() }); const txt = 'My Fair Line parlay\n' + sel.map(l => `• ${l.label} (${l.game}) ${E.fAm(l.price)}`).join('\n') + (r.ok ? `\nOdds ${E.fAm(r.dec)} · ${pc(r.pFair, 0)} to hit` : '') + '\nhttps://typarkerr-alt.github.io/fair-line/'; if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Parlay copied'); } }
+  else if (d.pgshare) { const sel = pgSel(), r = X.parlayCheck(sel, { book: pgBookKey(), stake: pgStake() }); const txt = 'My Fair Line parlay\n' + sel.map(l => `• ${l.label} (${l.game}) ${E.fAm(l.price)}`).join('\n') + (r.ok ? `\nOdds ${E.fAm(r.dec)} · ${pc(r.pFair, 0)} to hit` : '') + '\nOpen it in Fair Line: https://typarkerr-alt.github.io/fair-line/#parlay=' + encodeURIComponent(sel.map(l => l.key).join('~')); if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Parlay copied'); } }
   else if (d.pguse !== undefined) { const s = PGS[+d.pguse]; if (s) { UI.pl = s.legs.map(l => l.key); pgSave(); renderParlayPage(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
   else if (d.pgclear) { UI.pl = []; pgSave(); renderParlayPage(); }
   else if (d.pgt) { UI.pgT = d.pgt; UI.pgN = 20; renderParlayPage(); }
@@ -1538,7 +1540,7 @@ addEventListener('appinstalled', () => track('install'));
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
 
 /* ---- version and force-update ---- */
-const BUILD = '2026-12-10.11';
+const BUILD = '2026-12-10.12';
 (() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
 
 /* parlay summary bar appears when the slip scrolls out of view */
