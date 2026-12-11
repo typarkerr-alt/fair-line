@@ -290,3 +290,5 @@ details.acc .ab{padding:12px 14px 14px}
 .pgbar{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--ink);color:var(--bg);padding:10px 10px 10px 16px;border-radius:99px;font-weight:650;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 .pgbar[hidden]{display:none}
 #v-parlay .ph p{display:none}
+
+.placeat{display:flex;align-items:center;justify-content:space-between;gap:10px;background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:14px;padding:10px 10px 10px 14px;margin:0 0 10px;font-size:14px}
