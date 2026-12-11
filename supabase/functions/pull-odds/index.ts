@@ -9,6 +9,7 @@
 //   6. settles finished moneyline, spread and total bets from final scores
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as E from '../_shared/engine.js';
+import * as PACE from '../_shared/pacing.js';
 import { fetchKalshi, kalshiQuotes } from '../_shared/kalshi.ts';
 import { pushReady, pushTo } from '../_shared/push.ts';
 
@@ -104,20 +105,36 @@ async function run(force: boolean) {
   const now = Date.now(), at = new Date(now).toISOString();
   const iso = (ms: number) => new Date(ms).toISOString();
 
+  // Pacing: spend the month's credits evenly in *game-day weighted* time (see _shared/pacing.js), so pulls land in the
+  // evening and before kickoff instead of at 4am, and the allowance lasts exactly until it resets.
+  const pace = async (lastAt: number, remainingNow: number | null) => {
+    const paid = await must(sb.from('pull_log').select('at,credits_used,credits_remaining').gt('credits_used', 0).order('at', { ascending: false }).limit(5)) as Row[];
+    const monthly = Number(cfg.monthly_credits ?? 500);
+    // credits come back on the 1st: a "remaining" figure logged last month says nothing about this month
+    const fresh = paid[0] && Date.parse(paid[0].at) >= PACE.resetBefore(now);
+    const remaining = remainingNow ?? (fresh && paid[0].credits_remaining !== null ? Number(paid[0].credits_remaining) : monthly);
+    const costs = paid.map(r => Number(r.credits_used)).filter(c => c > 0);
+    const cost = costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : 6;
+    const evs = await must(sb.from('events').select('commence_time').gt('commence_time', iso(now - 5 * 36e5)).lt('commence_time', iso(now + 14 * 864e5)).order('commence_time').limit(1000)) as Row[];
+    const starts = evs.map(e => Date.parse(e.commence_time)).filter(Number.isFinite);
+    const minGapMin = Math.min(45, Math.max(2, Number(cfg.poll_minutes_near ?? 45)));
+    return { ...PACE.plan({ now, last: lastAt, remaining, cost, reserve: Number(cfg.credit_reserve ?? 15), starts, minGapMin }), remaining, cost };
+  };
+  // shown in the app as "Next refresh about 7:10 PM"; kept inside sport_pulled so no schema change is needed
+  const savePlan = async (p: Row, force = false) => {
+    const old = (cfg.sport_pulled || {})._plan;
+    const next = new Date(p.nextAt).toISOString();
+    if (!force && old && old.pulls_left === p.pullsLeft && Math.abs(Date.parse(old.next_at) - p.nextAt) < 10 * 60e3) return;
+    const sp = { ...(cfg.sport_pulled || {}), _plan: { next_at: next, pulls_left: p.pullsLeft, per_day: Math.round(p.perDay * 10) / 10, reset_at: new Date(p.resetAt).toISOString(), exhausted: !!p.exhausted, at: iso(now) } };
+    await must(sb.from('app_config').update({ sport_pulled: sp }).eq('id', 1));
+    cfg.sport_pulled = sp;
+  };
+
   if (!force) {
     if (cfg.paused) return { skipped: 'paused' };
-    const last = await must(sb.from('pull_log').select('at').order('at', { ascending: false }).limit(1)) as Row[];
-    const { count } = await sb.from('events').select('id', { count: 'exact', head: true }).gt('commence_time', iso(now - 4.5 * 36e5)).lt('commence_time', iso(now + 3 * 36e5));
-    let mins = count ? cfg.poll_minutes_near : cfg.poll_minutes_far;
-    // credit pacing: never spend faster than the remaining credits can last until the monthly reset
-    const paid = await must(sb.from('pull_log').select('credits_used,credits_remaining').gt('credits_used', 0).order('at', { ascending: false }).limit(1)) as Row[];
-    if (paid[0] && paid[0].credits_remaining !== null) {
-      const d = new Date(now), reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
-      const pulls = (Number(paid[0].credits_remaining) - Number(cfg.credit_reserve ?? 15)) / Math.max(1, Number(paid[0].credits_used));
-      if (pulls < 1) return { skipped: 'credit budget used up' };
-      mins = Math.max(mins, Math.ceil((reset - now) / 6e4 / pulls));
-    }
-    if (last[0] && now - Date.parse(last[0].at) < mins * 60e3 - 20e3) return { skipped: 'not due' };
+    const lastRow = await must(sb.from('pull_log').select('at').order('at', { ascending: false }).limit(1)) as Row[];
+    const p = await pace(lastRow[0] ? Date.parse(lastRow[0].at) : 0, null);
+    if (!p.due) { await savePlan(p); return { skipped: p.exhausted ? 'credit budget used up' : 'not due', next: iso(p.nextAt), pulls_left: p.pullsLeft }; }
   }
 
   const notes: string[] = [];
@@ -154,7 +171,8 @@ async function run(force: boolean) {
       await storeQuotes(events.map((e: Row) => e.id), E.MAIN_MARKETS, quotes, at);
     } catch (e) { notes.push(String((e as Error).message || e)); }
   }
-  await must(sb.from('app_config').update({ sport_pulled: pulledAt }).eq('id', 1));
+  cfg.sport_pulled = { ...pulledAt, _plan: (cfg.sport_pulled || {})._plan };
+  await must(sb.from('app_config').update({ sport_pulled: cfg.sport_pulled }).eq('id', 1));
 
   // 1b. player props for games starting soon (priced per game, so the costly part)
   if (cfg.props_on) {
@@ -305,6 +323,7 @@ async function run(force: boolean) {
 
   const log = { at, credits_used: credits.used, credits_remaining: credits.remaining, events: evMap.size, picks: picks.length, arbs: arbs.length, alerts: sent, note: notes.join(' | ').slice(0, 900) || (settled ? `Settled ${settled} bet(s)` : null) };
   await must(sb.from('pull_log').insert(log));
+  try { await savePlan(await pace(Date.now(), credits.remaining), true); } catch (e) { console.error('plan: ' + String((e as Error).message || e)); }
   return log;
 }
 

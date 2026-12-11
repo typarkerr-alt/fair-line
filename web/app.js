@@ -1005,16 +1005,29 @@ function freshInfo() {
   return t ? { t, books } : null;
 }
 function agoMs(t) { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+function nextRefresh() {
+  const pl = ST.app && ST.app.sport_pulled && ST.app.sport_pulled._plan;
+  if (DEMO || !pl || !pl.next_at) return '';
+  const t = Date.parse(pl.next_at); if (!Number.isFinite(t)) return '';
+  const d = new Date(t), now = new Date();
+  const day = d.toDateString() === now.toDateString() ? '' : d.toDateString() === new Date(now.getTime() + 864e5).toDateString() ? 'tomorrow ' : d.toLocaleDateString([], { weekday: 'short' }) + ' ';
+  const clock = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (pl.exhausted) return 'Free data resets ' + d.toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  if (t <= Date.now() + 2 * 6e4) return 'Refreshing now';
+  return 'Next refresh ' + (day ? '' : '~') + day + clock;
+}
 function renderFresh() {
   const f = freshInfo(), els = ['#fresh1', '#fresh2'].map(s => $(s)).filter(Boolean);
   for (const el of els) {
     if (!f) { el.innerHTML = ''; continue; }
     if (f.sample) { el.innerHTML = '<span class="fd old"></span>Sample data'; continue; }
-    const old = Date.now() - f.t > 3 * 36e5;
-    el.innerHTML = `<span class="fd${old ? ' old' : ''}"></span>Updated ${agoMs(f.t)}${f.books ? ' · ' + f.books + ' books' : ''}`;
+    const old = Date.now() - f.t > 3 * 36e5, nx = nextRefresh();
+    el.innerHTML = `<span class="fd${old ? ' old' : ''}"></span><span>Updated ${agoMs(f.t)}${f.books ? ' · ' + f.books + ' books' : ''}${nx ? ' · ' + nx : ''}</span>`;
+    el.dataset.fresh = '1';
   }
 }
 setInterval(renderFresh, 30000);
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-fresh]')) toast('Prices refresh a few times a day, mostly evenings and before games, so the free odds data lasts all month.'); });
 function renderAlertAsk() {
   const el = $('#alertAsk'); if (!el) return;
   if (DEMO || PUSH !== 'off' || !ST.app.vapid_public || ls.get('fl-pushask', 0)) { el.innerHTML = ''; return; }
@@ -1560,7 +1573,7 @@ addEventListener('appinstalled', () => track('install'));
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
 
 /* ---- version and force-update ---- */
-const BUILD = '2026-12-10.14';
+const BUILD = '2026-12-10.15';
 (() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
 
 /* parlay summary bar appears when the slip scrolls out of view */
