@@ -1560,8 +1560,12 @@ addEventListener('appinstalled', () => track('install'));
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
 
 /* ---- version and force-update ---- */
-const BUILD = '2026-12-10.13';
+const BUILD = '2026-12-10.14';
 (() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
 
 /* parlay summary bar appears when the slip scrolls out of view */
 (() => { const s = document.getElementById('pgSlip'); if (!s || !window.IntersectionObserver) return; new IntersectionObserver(([e]) => { UI.pgOff = !e.isIntersecting; const b = document.getElementById('pgBar'); if (b) b.hidden = !(UI.pgOff && (UI.pl || []).length > 1 && !document.getElementById('v-parlay').hidden); if (b && !b.hidden && UI.pgSum) document.getElementById('pgBarT').textContent = UI.pgSum; }, { threshold: 0 }).observe(s); })();
+
+/* one calm heads-up if something unexpected breaks */
+let _errShown = false;
+addEventListener('error', e => { if (_errShown || e.target !== window) return; _errShown = true; try { toast('Something hiccuped. Pull down to refresh if a screen looks off.'); } catch (_) {} });
