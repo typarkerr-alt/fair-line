@@ -963,7 +963,7 @@ function sampleResults() {
   let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 120; i++) {
     const g = games[i % games.length], clv = (rnd() - 0.38) * 0.05, fp = 0.35 + rnd() * 0.3;
-    out.push({ id: 's' + i, sport_title: g[0], label: g[1], game: 'Sample game', grade: ['A', 'B', 'B', 'C'][i % 4], book: ['draftkings', 'fanduel', 'betmgm'][i % 3], price: 1 / fp * (1 + clv), closing_fair: fp, clv, beat: clv > 0, commence_time: new Date(Date.now() - (120 - i) * 6 * 36e5).toISOString() });
+    const won = rnd() < Math.min(0.95, fp * 1.06); out.push({ id: 's' + i, fair_p: fp, result: won ? 'won' : 'lost', sport_title: g[0], label: g[1], game: 'Sample game', grade: ['A', 'B', 'B', 'C'][i % 4], book: ['draftkings', 'fanduel', 'betmgm'][i % 3], price: 1 / fp * (1 + clv), closing_fair: fp, clv, beat: clv > 0, commence_time: new Date(Date.now() - (120 - i) * 6 * 36e5).toISOString() });
   }
   return out.reverse();
 }
@@ -976,6 +976,30 @@ function renderRecLink() {
   const { n, beat, avg, sample } = recStats(), el = $('#recLink');
   if (n < 10) { el.innerHTML = ''; return; }
   el.innerHTML = `<a class="rec" href="#record"><span class="rk"><b>Track record</b><small>${sample ? 'Sample data' : n + ' bets graded'}</small></span><span class="rv"><b>${pc(beat / n)}</b><small>beat the close</small></span><span class="rv"><b class="${avg >= 0 ? 'pos' : 'neg'}">${fP(avg, 1)}</b><small>avg edge kept</small></span><i class="chev"></i></a>`;
+}
+function winStats(R) {
+  const D = R.filter(r => (r.result === 'won' || r.result === 'lost') && Number(r.fair_p) > 0), n = D.length;
+  if (!n) return null;
+  const w = D.filter(r => r.result === 'won').length, push = R.filter(r => r.result === 'push').length;
+  const exp = D.reduce((a, r) => a + Number(r.fair_p), 0) / n, act = w / n;
+  const roi = D.reduce((a, r) => a + (r.result === 'won' ? Number(r.price) - 1 : -1), 0) / n;
+  const band = 1.96 * Math.sqrt(Math.max(0.0001, exp * (1 - exp)) / n);
+  const bk = [[0, 0.4, 'Under 40%'], [0.4, 0.5, '40-50%'], [0.5, 0.6, '50-60%'], [0.6, 1.01, '60%+']].map(([lo, hi, k]) => {
+    const x = D.filter(r => Number(r.fair_p) >= lo && Number(r.fair_p) < hi);
+    return x.length ? { k, n: x.length, exp: x.reduce((a, r) => a + Number(r.fair_p), 0) / x.length, act: x.filter(r => r.result === 'won').length / x.length } : null;
+  }).filter(Boolean);
+  return { n, w, l: n - w, push, exp, act, roi, band, bk };
+}
+function winCard(R, sample) {
+  const W = winStats(R);
+  if (!W || W.n < 10) return `<div class="card pad" style="margin-top:12px"><h3 style="font-size:17px">Win record</h3><p class="note" style="margin:6px 0 0">${W ? W.n : 0} finished so far. Fair Line also records whether each recommended bet actually won, and shows the record here once there are 10.</p></div>`;
+  const pct = x => (x * 100).toFixed(1) + '%', gap = (W.act - W.exp) * 100;
+  const verdict = Math.abs(W.act - W.exp) <= W.band ? 'Right in line with what the math expects. Over this many bets, luck alone can move the win rate about ' + (W.band * 100).toFixed(0) + ' points either way.' : (W.act > W.exp ? 'Running ahead of what the math expects. Some of that is probably luck, so give it more bets before trusting it.' : 'Running behind what the math expects. That happens, and the sample is still small, so give it more bets.');
+  return `<div class="card pad" style="margin-top:12px"><h3 style="font-size:17px">Win record</h3>
+    <div class="cvr" style="margin-top:8px"><div><b>${W.w}-${W.l}${W.push ? '-' + W.push : ''}</b><span>Won-lost${W.push ? '-pushed' : ''}</span></div><div><b>${pct(W.act)}</b><span>Won (${pct(W.exp)} expected)</span></div><div><b class="${W.roi >= 0 ? 'pos' : 'neg'}">${fP(W.roi, 1)}</b><span>Return per $1 bet</span></div></div>
+    <p class="note" style="margin:10px 0 0">${verdict}</p>
+    <table class="bd" style="margin-top:10px"><thead><tr><th>Our win chance</th><th>Bets</th><th>Expected</th><th>Actually won</th></tr></thead><tbody>${W.bk.map(x => `<tr><td>${x.k}</td><td class="num">${x.n}</td><td class="num">${pct(x.exp)}</td><td class="num">${pct(x.act)}</td></tr>`).join('')}</tbody></table>
+    <p class="note" style="margin:8px 0 0">Flat $1 on every recommended bet at the price we saw. If the two right columns track each other, the win chances are honest. Real profit takes hundreds of bets to show.${sample ? ' (Sample data.)' : ''}</p></div>`;
 }
 function renderRecord() {
   const { R, n, beat, avg, sample } = recStats();
@@ -991,6 +1015,7 @@ function renderRecord() {
     <div class="card pad"><div class="cvr"><div><b>${pc(beat / n)}</b><span>Beat the closing price</span></div><div><b class="${avg >= 0 ? 'pos' : 'neg'}">${fP(avg, 2)}</b><span>Average edge kept</span></div><div><b>${n}</b><span>Bets graded</span></div></div>
       <p class="note" style="margin:14px 0 4px">Total edge kept over time (percentage points)</p>
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Cumulative closing line value"><line x1="6" x2="${W - 6}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 4"/><path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg></div>
+    ${winCard(R, sample)}
     <details class="acc" open><summary><span>By grade</span></summary><div class="accb">${tbl(grp('grade', ['A', 'B', 'C']), 'Grade')}</div></details>
     <details class="acc"><summary><span>By sport</span></summary><div class="accb">${tbl(grp('sport_title'), 'Sport')}</div></details>
     <details class="acc"><summary><span>Recent bets</span><small>Last ${recent.length}</small></summary><div class="accb">${recent.map(r => `<div class="li"><span>${esc(r.label)}<small>${esc(r.game || '')} · ${esc(E.bookName(r.book))} ${E.fAm(Number(r.price))}</small></span><b class="${r.beat ? 'pos' : 'neg'}">${fP(Number(r.clv), 1)}</b></div>`).join('')}</div></details>
@@ -1573,7 +1598,7 @@ addEventListener('appinstalled', () => track('install'));
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
 
 /* ---- version and force-update ---- */
-const BUILD = '2026-12-10.16';
+const BUILD = '2026-12-10.17';
 (() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
 
 /* parlay summary bar appears when the slip scrolls out of view */

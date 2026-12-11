@@ -297,7 +297,7 @@ export function settle(bet, scoreEvent) {
   const name = bet.outcome;
   if (bet.market === 'h2h') {
     if (name === 'Draw') return h === a ? 'won' : 'lost';
-    if (h === a) return 'push';
+    if (h === a) return bet.sport_key && String(bet.sport_key).startsWith('soccer') ? 'lost' : 'push'; // a soccer draw loses a team bet
     return (name === ev.home_team ? h > a : a > h) ? 'won' : 'lost';
   }
   if (bet.market === 'spreads') {

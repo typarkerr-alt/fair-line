@@ -10,6 +10,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as E from '../_shared/engine.js';
 import * as PACE from '../_shared/pacing.js';
+import { settleRows } from '../_shared/espn.ts';
 import { fetchKalshi, kalshiQuotes } from '../_shared/kalshi.ts';
 import { pushReady, pushTo } from '../_shared/push.ts';
 
@@ -292,7 +293,7 @@ async function run(force: boolean) {
   // 5b. scorecard: grade our own recommendations against the closing fair line (price is the last one we saw before the game)
   try {
     const recorded = new Set((await must(sb.from('pick_results').select('id').gt('commence_time', iso(now - 5 * 864e5))) as Row[]).map(r => r.id));
-    const started = await must(sb.from('picks').select('id,event_id,sport_title,market,label,game,grade,book,price,fair_p,ev,commence_time').eq('kind', 'ev').lte('commence_time', at).gt('commence_time', iso(now - 3 * 864e5)).limit(300)) as Row[];
+    const started = await must(sb.from('picks').select('id,event_id,sport_key,sport_title,market,outcome,point,label,game,grade,book,price,fair_p,ev,commence_time').eq('kind', 'ev').lte('commence_time', at).gt('commence_time', iso(now - 3 * 864e5)).limit(300)) as Row[];
     const fresh: Row[] = [];
     for (const p of started) {
       if (recorded.has(p.id)) continue;
@@ -301,8 +302,23 @@ async function run(force: boolean) {
       const closing = Number(fh[0].fair), clv = E.clvOf(Number(p.price), closing);
       fresh.push({ ...p, closing_fair: closing, clv, beat: clv > 0, recorded_at: at });
     }
-    await upsert('pick_results', fresh, 'id');
+    // 010_pick_results_wins.sql adds sport_key/outcome/point; until it is run, keep recording the closing-line grade without them
+    try { await upsert('pick_results', fresh, 'id'); }
+    catch (_) { await upsert('pick_results', fresh.map(({ sport_key: _a, outcome: _b, point: _c, ...r }) => r), 'id'); }
   } catch (e) { notes.push('scorecard: ' + String((e as Error).message || e)); }
+
+  // 5c. did each recommended bet win? Final scores come from ESPN's free scoreboard, so this costs no Odds API credits.
+  try {
+    const gate = (cfg.sport_pulled || {})._picksettle;
+    if (!gate || now - Date.parse(gate) > 55 * 60e3) {
+      const open = await must(sb.from('pick_results').select('id,sport_key,market,outcome,point,game,commence_time').is('result', null).in('market', E.MAIN_MARKETS).lt('commence_time', iso(now - 3 * 36e5)).gt('commence_time', iso(now - 4 * 864e5)).limit(400)) as Row[];
+      const done = await settleRows(open.filter(r => r.sport_key));
+      for (const d of done) await must(sb.from('pick_results').update({ result: d.result, settled_at: at }).eq('id', d.id));
+      cfg.sport_pulled = { ...(cfg.sport_pulled || {}), _picksettle: at };
+      await must(sb.from('app_config').update({ sport_pulled: cfg.sport_pulled }).eq('id', 1));
+      if (done.length) notes.push(`graded ${done.length} bet(s) win/loss`);
+    }
+  } catch (e) { const m = String((e as Error).message || e); if (!/result|sport_key|column/i.test(m)) notes.push('win/loss: ' + m); }
 
   // 6. settle finished game-line bets from scores, at most every 30 minutes
   let settled = 0;
