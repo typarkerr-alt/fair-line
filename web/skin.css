@@ -275,3 +275,18 @@ details.acc .ab{padding:12px 14px 14px}
 #v-parlay .abr .btn.sm{min-width:62px}
 #plBadge{display:block}
 .tabs a{min-width:0}
+
+/* ---- parlay v2 ---- */
+#pgSlip{background:linear-gradient(160deg,color-mix(in srgb,var(--acc) 14%,var(--card)),var(--card) 55%);border:1.5px solid color-mix(in srgb,var(--acc) 45%,transparent);box-shadow:0 10px 30px -12px color-mix(in srgb,var(--acc) 50%,transparent)}
+.slt{font-weight:800;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.slc{flex:1;background:var(--bg2);border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:650;color:var(--ink);flex:none}
+#pgSlip .sh{display:flex;align-items:center;gap:10px;margin-bottom:10px}#pgSlip .sh .lnk{margin-left:auto}
+.bigodds{display:flex;align-items:baseline;gap:12px;margin:2px 0 8px}.bigodds b{font-size:46px;font-weight:800;letter-spacing:-.03em;line-height:1}.bigodds span{color:var(--mute);font-size:15px}.bigodds u{text-decoration:none;color:var(--acc);font-weight:700}
+.slempty{border:2px dashed var(--line);border-radius:18px;padding:16px;text-align:left;margin-bottom:4px}
+.slempty[hidden]{display:none}
+.stp{display:flex;align-items:center;gap:12px}.stp span{flex:1;color:var(--mute)}.stp b{min-width:22px;text-align:center;font-size:20px}
+.stp button{width:38px;height:38px;border-radius:50%;border:0;background:var(--bg2);color:var(--ink);font-size:22px;cursor:pointer}
+.pll .go{font-size:13px;font-weight:650;color:var(--acci);text-decoration:none;margin-left:auto;padding:6px 8px}
+.pgbar{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--ink);color:var(--bg);padding:10px 10px 10px 16px;border-radius:99px;font-weight:650;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.pgbar[hidden]{display:none}
+#v-parlay .ph p{display:none}

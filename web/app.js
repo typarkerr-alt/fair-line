@@ -1079,13 +1079,19 @@ function renderParlayPage() {
   const bks = [...new Set(legs.flatMap(l => Object.keys(l.prices)))].filter(b => mine.has(b)).sort((x, y) => E.bookName(x).localeCompare(E.bookName(y)));
   if (UI.plBook && UI.plBook !== 'best' && !bks.includes(UI.plBook)) UI.plBook = 'best';
   $('#pgBook').innerHTML = '<option value="best">Best price on each leg</option>' + bks.map(b => `<option value="${esc(b)}"${UI.plBook === b ? ' selected' : ''}>${esc(E.bookName(b))}</option>`).join('');
-  $('#pgCount').textContent = sel.length ? sel.length + ' leg' + (sel.length === 1 ? '' : 's') : '';
+  $('#pgCount').textContent = sel.length + ' leg' + (sel.length === 1 ? '' : 's');
   $('#pgClear').hidden = !sel.length;
   const bk = pgBookKey(), priceOf = l => bk === 'best' ? l.price : (l.prices[bk] || 0);
-  $('#pgLegs').innerHTML = sel.length ? sel.map(l => `<div class="pll"><span>${pgFmt({ ...l, price: priceOf(l) || l.price })}<br><span class="mute" style="font-size:12px">${esc(l.game)} · ${pc(l.p, 0)} to hit</span></span><button class="x" type="button" data-pgadd="${esc(l.key)}" aria-label="Remove">×</button></div>`).join('')
-    : '<p class="note" style="margin:6px 0 10px">Nothing here yet. Tap <b>Use this parlay</b> on a suggestion, or add legs from the list below.</p>';
-  $('#pgCtl').hidden = !sel.length;
+  $('#pgLegs').innerHTML = sel.length ? sel.map(l => `<div class="pll"><span>${pgFmt({ ...l, price: priceOf(l) || l.price })}<br><span class="mute" style="font-size:12px">${esc(l.game)} · ${pc(l.p, 0)} to hit</span></span><a class="go"${href(l.link)} aria-label="Bet this leg">Bet ${ext}</a><button class="x" type="button" data-pgadd="${esc(l.key)}" aria-label="Remove">×</button></div>`).join('') : '';
+  const nA = UI.pgAuto || 3;
+  $('#pgEmpty').hidden = !!sel.length;
+  $('#pgEmpty').innerHTML = sel.length ? '' : `<b>Build your parlay</b><p class="note" style="margin:4px 0 12px">Let us build one from the best bets on the board, or pick your own legs below.</p>
+    <div class="stp"><span>Legs</span><button type="button" data-pgn="-1" aria-label="Fewer legs">−</button><b>${nA}</b><button type="button" data-pgn="1" aria-label="More legs">+</button></div>
+    <button class="btn a" type="button" data-pgauto="1" style="width:100%;margin-top:10px">Auto-build ${nA} legs</button>
+    <button class="btn g" type="button" data-pgtolist="1" style="width:100%;margin-top:8px">I’ll pick my own</button>`;
+  $('#pgCtl').hidden = !sel.length; $('#pgHero').innerHTML = '';
   // result and ladder
+  const bar = $('#pgBar'); bar.hidden = true;
   if (sel.length < 2) { $('#pgRes').innerHTML = sel.length ? '<p class="note">Add one more leg to see the parlay odds.</p>' : ''; }
   else {
     const r = X.parlayCheck(sel, { book: bk, stake: st });
@@ -1093,12 +1099,15 @@ function renderParlayPage() {
     else {
       let cd = 1, cp = 1;
       const rows = r.use.map((l, i) => { cd *= l.d; cp *= l.p; return `<tr><td>${i + 1}. ${esc(l.label)}</td><td class="num">${E.fAm(cd)}</td><td class="num">${pc(cp, 1)}</td></tr>`; }).join('');
+      $('#pgHero').innerHTML = `<div class="bigodds"><b>${E.fAm(r.dec)}</b><span>${usd(st)} wins <u>${usd(r.win, 2)}</u></span></div>`;
+      UI.pgSum = `${sel.length} legs · ${E.fAm(r.dec)} · ${pc(r.pFair, 0)} to hit`; bar.hidden = !UI.pgOff; $('#pgBarT').textContent = UI.pgSum;
       $('#pgRes').innerHTML = `<div class="verdict ${r.tone}"><b>${esc(r.verdict)}</b><span>${r.ev >= 0.005 ? 'This parlay pays more than its real chance is worth.' : r.ev > -0.01 ? 'About what the bet is worth.' : `The book keeps about ${pc(-r.ev, 0)} of every dollar on this parlay.`}</span></div>
         <div class="cvr"><div><b>${E.fAm(r.dec)}</b><span>Parlay odds</span></div><div><b>${pc(r.pFair, 1)}</b><span>Chance to hit</span></div><div><b class="${r.ev >= 0 ? 'pos' : 'neg'}">${fP(r.ev)}</b><span>Edge</span></div></div>
         <p style="margin:10px 0 0">${usd(st)} wins <b>${usd(r.win, 2)}</b> and is worth ${usd(r.expProfit, 2)} on average. Weakest leg: <b>${esc(r.weakest.label)}</b> (${pc(r.weakest.p, 0)}).</p>
         <details class="li" style="display:block;margin-top:8px" open><summary style="cursor:pointer;font-weight:600">How each leg changes the odds</summary><table class="bd"><thead><tr><th>Adding</th><th>Odds</th><th>Hit chance</th></tr></thead><tbody>${rows}</tbody></table></details>
         ${sel.length > 2 ? `<details class="li" style="display:block;margin-top:6px"><summary style="cursor:pointer;font-weight:600">What if I drop a leg?</summary>${r.drop.map(d => `<div class="gr"><span>Without ${esc(d.label)}</span><span class="mute">${pc(d.p, 1)}</span><span class="num ${d.ev >= 0 ? 'pos' : ''}">${fP(d.ev)}</span></div>`).join('')}</details>` : ''}
         ${r.sameGame ? '<div class="gcard" style="margin-top:8px"><b>Some legs are from the same game.</b> They are linked (a team that wins is likelier to cover), but we treat them as separate, so the numbers are rough. Check your book’s own price.</div>' : ''}
+        <button class="btn g" type="button" data-pgshare="1" style="width:100%;margin-top:10px">Share this parlay</button>
         ${sel.length > 6 ? '<div class="gcard" style="margin-top:8px"><b>That is a lot of legs.</b> Every leg multiplies the book’s cut, and one miss loses it all.</div>' : ''}`;
     }
   }
@@ -1120,6 +1129,7 @@ function renderParlayPage() {
   $('#pgList').innerHTML = list.slice(0, cap).map(l => { const on = (UI.pl || []).includes(l.key); return `<div class="abr"><div class="o1"><b>${esc(l.label)}</b><span>${esc(l.game)} · ${esc(when(l.t))} · ${pc(l.p, 0)} to hit</span></div><span class="pb${l.win ? '' : ' n'}"><b>${E.fAm(l.price)}</b><small>${esc(E.bookAbbr(l.book))}</small></span><button class="btn sm ${on ? 'g' : 'a'}" type="button" data-pgadd="${esc(l.key)}">${on ? 'Added' : 'Add'}</button></div>`; }).join('') || '<p class="empty">No bets match.</p>';
   $('#pgMore').hidden = list.length <= cap; $('#pgMore').textContent = `Show ${Math.min(20, list.length - cap)} more`;
 }
+function pgTake(arr, n) { const used = new Set(), r = []; for (const l of arr) { if (used.has(l.event_id)) continue; used.add(l.event_id); r.push(l); if (r.length >= n) break; } return r; }
 function pgSuggest(legs, bk, st) {
   const pool = legs.filter(l => !l.prop), out = [];
   const take = (arr, n) => { const used = new Set(), r = []; for (const l of arr) { if (used.has(l.event_id)) continue; used.add(l.event_id); r.push(l); if (r.length >= n) break; } return r; };
@@ -1278,7 +1288,7 @@ function allLegs(props) {
     a.outs.forEach(o => {
       if (!o.best) return;
       const prices = {}; for (const b of Object.keys(g.L)) if (g.L[b][o.i] > 1) prices[b] = g.L[b][o.i];
-      out.push({ key: E.fairKey(g.event.id, g.market, o.key), event_id: g.event.id, market: g.market, label: o.label, game: shortGame(g.event.away + ' at ' + g.event.home), full: g.event.away + ' ' + g.event.home + ' ' + (g.desc || ''), t: g.event.commence_time, prop: E.isProp(g.market), ev: o.ev, win: o.win, price: o.best.d, p: o.p, book: o.best.b, prices });
+      out.push({ key: E.fairKey(g.event.id, g.market, o.key), event_id: g.event.id, market: g.market, label: o.label, game: shortGame(g.event.away + ' at ' + g.event.home), full: g.event.away + ' ' + g.event.home + ' ' + (g.desc || ''), t: g.event.commence_time, prop: E.isProp(g.market), link: o.best.link, ev: o.ev, win: o.win, price: o.best.d, p: o.p, book: o.best.b, prices });
     });
   }
   return out;
@@ -1328,6 +1338,11 @@ document.addEventListener('click', async ev => {
   else if (d.abt !== undefined) { UI.abT = d.abt; UI.abN = 25; renderAllBets(); }
   else if (d.abmore !== undefined) { UI.abN = (UI.abN || 25) + 25; renderAllBets(); }
   else if (d.pgadd) pgAdd(d.pgadd);
+  else if (d.pgn) { UI.pgAuto = Math.max(2, Math.min(8, (UI.pgAuto || 3) + +d.pgn)); renderParlayPage(); }
+  else if (d.pgauto) { const lg = pgTake(pgLegs().filter(l => !l.prop).sort((x, y) => y.ev - x.ev), UI.pgAuto || 3); if (lg.length < 2) toast('Not enough games on the board yet'); else { UI.pl = lg.map(l => l.key); pgSave(); renderParlayPage(); } }
+  else if (d.pgtolist) $('#pgQ').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  else if (d.pgtop) window.scrollTo({ top: 0, behavior: 'smooth' });
+  else if (d.pgshare) { const sel = pgSel(), r = X.parlayCheck(sel, { book: pgBookKey(), stake: pgStake() }); const txt = 'My Fair Line parlay\n' + sel.map(l => `• ${l.label} (${l.game}) ${E.fAm(l.price)}`).join('\n') + (r.ok ? `\nOdds ${E.fAm(r.dec)} · ${pc(r.pFair, 0)} to hit` : '') + '\nhttps://typarkerr-alt.github.io/fair-line/'; if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Parlay copied'); } }
   else if (d.pguse !== undefined) { const s = PGS[+d.pguse]; if (s) { UI.pl = s.legs.map(l => l.key); pgSave(); renderParlayPage(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
   else if (d.pgclear) { UI.pl = []; pgSave(); renderParlayPage(); }
   else if (d.pgt) { UI.pgT = d.pgt; UI.pgN = 20; renderParlayPage(); }
@@ -1523,5 +1538,8 @@ addEventListener('appinstalled', () => track('install'));
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
 
 /* ---- version and force-update ---- */
-const BUILD = '2026-12-10.10';
+const BUILD = '2026-12-10.11';
 (() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
+
+/* parlay summary bar appears when the slip scrolls out of view */
+(() => { const s = document.getElementById('pgSlip'); if (!s || !window.IntersectionObserver) return; new IntersectionObserver(([e]) => { UI.pgOff = !e.isIntersecting; const b = document.getElementById('pgBar'); if (b) b.hidden = !(UI.pgOff && (UI.pl || []).length > 1 && !document.getElementById('v-parlay').hidden); if (b && !b.hidden && UI.pgSum) document.getElementById('pgBarT').textContent = UI.pgSum; }, { threshold: 0 }).observe(s); })();
