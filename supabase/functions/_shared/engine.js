@@ -160,6 +160,7 @@ export function devig(prices, method = 'power') {
   }
   return { p, hold: s - 1 };
 }
+const NOSHARP_SE = 0.012, FEW_SE = 0.008;
 const weightOf = (b, mode) => (mode === 'equal' ? 1 : SHARP_W[b] || 1);
 // Fair chance of outcome i from every book except `excl`.
 // se = how unsure that number is: spread between books, plus a floor because even sharp lines miss.
@@ -173,7 +174,13 @@ export function fairOf(dv, i, excl, mode = 'sharp', base = 0.015) {
   let v = 0;
   for (const b of bs) v += weightOf(b, mode) * (dv[b][i] - m) ** 2;
   v /= sw;
-  return { p: m, se: Math.sqrt(v / ((sw * sw) / sw2) + base * base), n: bs.length };
+  let se2 = v / ((sw * sw) / sw2) + base * base;
+  // Honest uncertainty: with no sharp book in the reference, or only one or two books, the spread between books says
+  // little (they share blind spots), so widen the error bar instead of trusting a lucky-looking consensus.
+  const sharp = bs.some(b => (SHARP_W[b] || 0) >= 2);
+  if (!sharp) se2 += NOSHARP_SE ** 2;
+  if (bs.length < 3) se2 += (FEW_SE * (3 - bs.length)) ** 2;
+  return { p: m, se: Math.sqrt(se2), n: bs.length, sharp };
 }
 // Standard normal CDF.
 export const PHI = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
@@ -207,7 +214,11 @@ export function analyze(g, cfg) {
       o.conf = PHI(o.ev / (best.d * f.se));
       o.win = o.ev >= cfg.minEv && o.conf >= cfg.minConf;
       o.grade = gradeOf(o.ev, o.conf);
-      o.stake = stakeFor(o.p, best.d, cfg, best.b);
+      // Tested on simulated markets: with a sharp book in the reference the grades hold up (true value at or above the claim).
+      // With only soft books, a thin reference over-sells itself, so the best grade is capped by how many books agree.
+      o.sharp = f.sharp;
+      if (!f.sharp) { const cap = f.n < 4 ? 'C' : f.n < 6 ? 'B' : 'A'; if (GRADE_RANK[o.grade] > GRADE_RANK[cap]) o.grade = cap; }
+      o.stake = stakeFor(Math.max(0, o.p - 0.5 * o.se), best.d, cfg, best.b); // size on a cautious win chance, half an error bar lower
     }
     return o;
   });
