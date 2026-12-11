@@ -1466,3 +1466,7 @@ $('#toTop').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth
 addEventListener('appinstalled', () => track('install'));
 
 ;(() => { const b = document.getElementById('fTog'); if (!b) return; b.addEventListener('click', () => { const c = document.getElementById('pCtl'), on = !c.classList.contains('open'); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide filters' : 'Filters'; }); })();
+
+/* ---- version and force-update ---- */
+const BUILD = '2026-12-10.9';
+(() => { const v = document.getElementById('verTxt'); if (v) v.textContent = 'Build ' + BUILD; const b = document.getElementById('updBtn'); if (b) b.addEventListener('click', async () => { b.textContent = 'Updating…'; try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (_) {} location.href = location.pathname + '?u=' + Date.now(); }); })();
