@@ -250,3 +250,12 @@ a.back{display:inline-block;color:var(--acci);font-weight:600;text-decoration:no
 .dots i.on{width:18px;background:var(--acc)}
 #v-picks #top .car,#v-picks #top .dots{order:2}
 .car .tk h2{font-size:clamp(24px,7vw,30px);line-height:1.1}
+
+#v-picks #allB{order:6}
+details.acc .ab{padding:12px 14px 14px}
+.ab #abQ{width:100%;margin-bottom:10px}
+.ab .sg{margin-bottom:6px}
+.abr{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.abr:last-child{border-bottom:0}
+.abr .o1{flex:1;min-width:0}.abr .o1 b{display:block;font-size:15.5px}.abr .o1 span{font-size:12.5px;color:var(--mute)}
+.abr .evc{min-width:52px;text-align:right;font-weight:650;font-size:14px}

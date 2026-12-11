@@ -576,6 +576,7 @@ function renderPicks() {
       <div class="tka" style="display:flex;gap:8px"><a class="btn a" style="flex:1"${href(p.link)}>Bet at ${esc(E.bookName(p.book))} ${ext}</a><button class="btn g" type="button" data-log="${i}">Log</button>${gameLink(p.event_id)}</div></div>` : ''}</div>`;
   }).join('');
   for (const s of document.querySelectorAll('#plist .spark')) drawMovement(s);
+  renderAllBets();
   const k = ST.cfg.kelly;
   $('#pNote').textContent = `Grades: A = 3%+ edge with 80%+ confidence, B = 1.5%+ with 65%+, C = clears your minimums. Suggested bets use ${k === 1 ? 'full' : k === 0.5 ? 'half' : k === 0.25 ? 'quarter' : 'eighth'} Kelly on a ${usd(ST.cfg.bankroll)} bankroll.`;
 }
@@ -1016,6 +1017,47 @@ function renderAlertAsk() {
   if (DEMO || PUSH !== 'off' || !ST.app.vapid_public || ls.get('fl-pushask', 0)) { el.innerHTML = ''; return; }
   el.innerHTML = '<div class="alask"><span><b>Get alerted to new bets</b><small>A pop-up the moment a top-graded bet shows up</small></span><button class="btn sm a" type="button" data-push="on">Turn on</button><button class="x" type="button" data-pushno="1" aria-label="Dismiss">×</button></div>';
 }
+
+/* ---------- browse every bet ---------- */
+let AB = [];
+function abBuild() {
+  const cfg = ecfg(), q = ($('#abQ').value || '').trim().toLowerCase().split(/\s+/).filter(Boolean), T = UI.abT || 'all';
+  const wp = (s, t) => s.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(t));
+  const out = [];
+  for (const g of ST.groups) {
+    const prop = E.isProp(g.market);
+    if (Date.parse(g.event.commence_time) < Date.now() - 36e5 || !inSport(g) || (T === 'games' && prop) || (T === 'props' && !prop)) continue;
+    const full = g.event.away + ' ' + g.event.home + ' ' + (g.desc || '');
+    if (q.length && !g.labels.some(l => q.every(t => wp(l, t) || wp(full, t)))) continue;
+    const a = E.analyze(g, cfg);
+    for (const o of a.outs) {
+      if (!o.best) continue;
+      const lab = o.label + ' ' + full;
+      if (q.length && !q.every(t => wp(lab, t))) continue;
+      out.push({ g, o, ev: o.ev, rank: q.length && q.every(t => wp(o.label, t)) ? 0 : 1 });
+    }
+  }
+  out.sort((x, y) => x.rank - y.rank || y.ev - x.ev);
+  return out;
+}
+function renderAllBets() {
+  const d = $('#allB'); if (!d || !d.open) { if (d) $('#allBn').textContent = ''; return; }
+  const cfg = ecfg(), hasP = ST.groups.some(g => E.isProp(g.market));
+  $('#abT').innerHTML = seg([['all', 'All'], ['games', 'Games'], hasP && ['props', 'Props']].filter(Boolean), UI.abT || 'all', 'abt');
+  AB = abBuild();
+  const cap = UI.abN || 25, shown = AB.slice(0, cap), good = AB.filter(r => r.o.win).length;
+  $('#allBn').textContent = AB.length + ' bets';
+  $('#abNote').textContent = AB.length ? `Best price for each bet, sorted by edge. ${good} beat the fair line. Red means the price is worse than fair, so it loses money on average. Tap a bet to check it.` : '';
+  $('#abList').innerHTML = shown.map((r, i) => `<div class="abr" data-abck="${i}" role="button" tabindex="0"><div class="o1"><b>${esc(r.o.label)}</b><span>${esc(shortGame(r.g.event.away + ' at ' + r.g.event.home))} · ${isLive(r.g.event.commence_time) ? 'Live' : esc(when(r.g.event.commence_time))}</span></div>${priceBtn(r.o)}${evCell(r.o)}</div>`).join('') || '<p class="empty">No bets match. Try fewer words or another sport.</p>';
+  $('#abMore').hidden = AB.length <= cap; $('#abMore').textContent = `Show ${Math.min(25, AB.length - cap)} more`;
+}
+function abOpen(i) {
+  const r = AB[i]; if (!r) return;
+  UI.tool = 'ck'; UI.ckProp = E.isProp(r.g.market) ? { e: r.g.event.id, m: r.g.market } : null; ckBuild();
+  const x = CK.findIndex(c => c.g === r.g && c.i === r.o.i);
+  if (x >= 0) { UI.ck = x; UI.ckQ = ''; UI.ckBook = r.o.best.b; UI.ckPrice = E.fAm(r.o.best.d); }
+  location.hash = '#tools'; renderCheck();
+}
 function renderBadge() {
   const ids = ST.picks.map(p => p.id);
   if (SEEN0 === undefined) { const s = ls.get('fl-seen', null); SEEN0 = s === null ? null : new Set(s); }
@@ -1235,6 +1277,8 @@ document.addEventListener('click', async ev => {
   else if (d.recimg) recordImage();
   else if (d.recap) { if (RECAP) RECAP.closed = true; renderRecap(); }
   else if (d.ckpick !== undefined) { UI.ck = +d.ckpick; UI.ckBook = null; UI.ckPrice = null; UI.ckQ = ''; $('#ckList').hidden = true; $('#ckQ').blur(); renderCheck(); }
+  else if (d.abt !== undefined) { UI.abT = d.abt; UI.abN = 25; renderAllBets(); }
+  else if (d.abmore !== undefined) { UI.abN = (UI.abN || 25) + 25; renderAllBets(); }
   else if (d.gmore !== undefined) { UI.allG = !UI.allG; renderBoard(); }
   else if (d.pmore !== undefined) { UI.all = !UI.all; renderPicks(); }
   else if (d.deckgo !== undefined) deckGo();
@@ -1372,6 +1416,9 @@ async function boot() {
 setInterval(renderSrc, 30e3);
 const rebank = () => setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('#bankroll')) renderBankroll(); }, 0);
 document.addEventListener('change', e => { if (e.target.id === 'goalIn') { ls.set('fl-goal', Math.max(0, +e.target.value || 0)); rebank(); } if (e.target.id === 'limIn2') { ls.set('fl-limit', Math.max(0, +e.target.value || 0)); renderGuard(); renderSafe(); rebank(); } if (e.target.id === 'stateSel0' && e.target.value) { ls.set('fl-state', e.target.value); renderAll(); } });
+$('#allB').addEventListener('toggle', renderAllBets);
+$('#abQ').addEventListener('input', () => { UI.abN = 25; renderAllBets(); });
+$('#abList').addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('[data-abck]'); if (r) abOpen(+r.dataset.abck); });
 $('#ckQ').addEventListener('input', e => { UI.ckQ = e.target.value; ckList(); });
 $('#ckQ').addEventListener('focus', e => { UI.ckQ = ''; e.target.select(); ckList(); });
 $('#ckQ').addEventListener('blur', () => setTimeout(() => { $('#ckList').hidden = true; UI.ckQ = ''; if (CK[UI.ck]) $('#ckQ').value = ckLabel(CK[UI.ck]); }, 220));
